@@ -11,6 +11,7 @@ final class AppContainer {
 
     let paths: AppPaths
     let indexer: MaterialIndexer
+    let speechService: SpeechService
     let modelContainer: ModelContainer
 
     private(set) var startupErrorMessage: String?
@@ -29,6 +30,7 @@ final class AppContainer {
         self.defaults = defaults
         self.paths = paths
         self.indexer = MaterialIndexer(paths: paths)
+        self.speechService = SpeechService()
 
         let schema = Schema([Course.self, StudyMaterial.self, ChatMessage.self, QuizAttempt.self])
         do {

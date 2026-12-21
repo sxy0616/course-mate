@@ -61,6 +61,9 @@ struct TutorChatView: View {
                 viewModel = TutorViewModel(paths: container.paths, indexer: container.indexer)
             }
         }
+        .onDisappear {
+            container.speechService.stop()
+        }
     }
 
     private var modeBanner: some View {
@@ -195,10 +198,27 @@ struct TutorChatView: View {
                         .font(.footnote)
                         .foregroundStyle(Color.accentColor)
                         .padding(.top, 4)
+                        .accessibilityHidden(true)
                     Text(message.content)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
+
+                let messageID = message.id.uuidString
+                let isSpeakingThis = container.speechService.isSpeaking(id: messageID)
+                Button {
+                    container.speechService.toggleSpeaking(id: messageID, text: message.content)
+                } label: {
+                    Label(
+                        isSpeakingThis ? "停止朗读" : "朗读总结",
+                        systemImage: isSpeakingThis ? "stop.circle.fill" : "speaker.wave.2.fill"
+                    )
+                    .font(.footnote.weight(.medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityLabel(isSpeakingThis ? "停止朗读总结" : "朗读总结")
 
                 let sources = message.sources
                 if !sources.isEmpty {
@@ -240,23 +260,16 @@ struct TutorChatView: View {
     private var composer: some View {
         VStack(spacing: 8) {
             if let errorMessage = viewModel?.errorMessage {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button {
-                        viewModel?.errorMessage = nil
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityLabel("关闭错误提示")
+                FeedbackBanner(message: errorMessage) {
+                    viewModel?.errorMessage = nil
                 }
-                .padding(10)
-                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 12)
+            }
+
+            if let speechError = container.speechService.errorMessage {
+                FeedbackBanner(message: speechError, style: .warning) {
+                    container.speechService.clearError()
+                }
                 .padding(.horizontal, 12)
             }
 
@@ -310,6 +323,8 @@ struct TutorChatView: View {
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !viewModel.isSending else { return }
 
+        container.speechService.stop()
+        container.speechService.clearError()
         inputText = ""
         isInputFocused = false
         let historySnapshot = messages

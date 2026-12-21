@@ -24,6 +24,9 @@ struct QuizView: View {
                 viewModel = QuizViewModel(paths: container.paths, indexer: container.indexer)
             }
         }
+        .onDisappear {
+            container.speechService.stop()
+        }
     }
 
     private func content(_ viewModel: QuizViewModel) -> some View {
@@ -35,6 +38,11 @@ struct QuizView: View {
                     generateButton(viewModel)
                     if let errorMessage = viewModel.errorMessage {
                         errorBanner(errorMessage, viewModel: viewModel)
+                    }
+                    if let speechError = container.speechService.errorMessage {
+                        FeedbackBanner(message: speechError, style: .warning) {
+                            container.speechService.clearError()
+                        }
                     }
                     if let quiz = viewModel.generatedQuiz {
                         quizSection(quiz, viewModel: viewModel)
@@ -120,6 +128,8 @@ struct QuizView: View {
 
     private func generateButton(_ viewModel: QuizViewModel) -> some View {
         Button {
+            container.speechService.stop()
+            container.speechService.clearError()
             Task {
                 await viewModel.generateQuiz(
                     courseID: course.id,
@@ -146,23 +156,9 @@ struct QuizView: View {
     }
 
     private func errorBanner(_ message: String, viewModel: QuizViewModel) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-            Text(message)
-                .font(.footnote)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                viewModel.errorMessage = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityLabel("关闭错误提示")
+        FeedbackBanner(message: message) {
+            viewModel.errorMessage = nil
         }
-        .padding(12)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
     }
 
     @ViewBuilder
@@ -360,7 +356,36 @@ struct QuizView: View {
             Text("知识点：\(question.knowledgePoint)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
+            let speechID = "quiz-\(question.id)-\(record.selectedOptionID ?? "none")"
+            let isSpeakingThis = container.speechService.isSpeaking(id: speechID)
+            Button {
+                container.speechService.toggleSpeaking(
+                    id: speechID,
+                    text: explanationSpeechText(question: question, record: record)
+                )
+            } label: {
+                Label(
+                    isSpeakingThis ? "停止朗读" : "朗读解析",
+                    systemImage: isSpeakingThis ? "stop.circle.fill" : "speaker.wave.2.fill"
+                )
+                .font(.footnote.weight(.medium))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityLabel(isSpeakingThis ? "停止朗读解析" : "朗读解析")
         }
+    }
+
+    private func explanationSpeechText(question: QuizQuestion, record: QuizAnswerRecord) -> String {
+        let correctText = question.options.first(where: { $0.id == question.correctOptionID })?.text ?? ""
+        let selectedText = record.selectedOptionID.flatMap { selectedID in
+            question.options.first(where: { $0.id == selectedID })?.text
+        }
+        let resultText = record.isCorrect
+            ? "回答正确。"
+            : "回答错误。你的选择是：\(selectedText ?? "未作答")。"
+        return "知识点：\(question.knowledgePoint)。题目：\(question.question)。\(resultText)正确答案：\(correctText)。解析：\(question.explanation)"
     }
 
     @ViewBuilder
@@ -387,6 +412,8 @@ struct QuizView: View {
             }
         } else {
             Button {
+                container.speechService.stop()
+                container.speechService.clearError()
                 viewModel.resetQuiz()
             } label: {
                 Label("再练一次", systemImage: "arrow.clockwise")
