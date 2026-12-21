@@ -11,7 +11,7 @@
 | Prompt 1 | 项目骨架与规格文档（Xcode 工程、SwiftUI 骨架） | 已完成 |
 | Prompt 2 | PDF 资料库与本地索引 | 已完成 |
 | Prompt 3 | 检索服务与 AI 答疑（先 Mock，后 Remote） | 已完成 |
-| Prompt 4 | 智能练习、判分与薄弱点 | 未开始 |
+| Prompt 4 | 智能练习、判分与薄弱点 | 已完成 |
 | Prompt 5 | 语音朗读与交互完善 | 未开始 |
 | Prompt 6 | 持久化、异常处理与完整回归 | 未开始 |
 | Prompt 7 | 演示版本与课程提交材料 | 未开始 |
@@ -50,7 +50,48 @@ CourseMate/
 └── CourseMate_TRAE_Implementation_Pack.md
 ```
 
-## 当前状态（Prompt 3 检索服务与 AI 答疑）
+## 当前状态（Prompt 4 智能练习、判分与薄弱点）
+
+### 已完成
+
+- 练习 DTO 与主题预设：`QuizOption`、`QuizQuestion`、`GeneratedQuiz`、`QuizGenerateRequest`、`QuizAnswerRecord`；`QuizTopic.presets` 提供 3 个可选题知识点（TCP Slow Start / Congestion Avoidance / Flow Control），并映射知识点复习提示问题
+- SwiftData 持久化：新增 `QuizAttempt`（id / courseID / topic / score / totalQuestions / correctCount / questionsAndAnswersJSON / weakPointsJSON / createdAt），保存题目、用户选择、判分结果与错误知识点；`AppContainer` schema 已加入 `QuizAttempt`
+- AI 服务：`AIService` 协议新增 `generateQuiz`；`RemoteAIService` 通过 `APIClient` 调用 `POST /api/v1/quizzes/generate`；`MockAIService` 提供 3 个知识点 × 3 道固定单选题，可重复生成，空上下文抛出资料不足错误
+- 本地判分 `QuizGrader`：按 `correctOptionID` 判分，百分制四舍五入，记录用户选择与是否正确，汇总错误知识点；`QuizAnalyzer` 实现薄弱点规则（最近一次练习答错，或累计答错至少 2 次 → 需要复习），并计算测验次数、平均正确率、最近 5 次成绩和薄弱点列表
+- `QuizViewModel`：按所选知识点检索课程资料（复用本地索引，必要时自动索引），仅将检索片段发送给出题服务；演示 / 真实模式切换，失败显示错误且不静默回退；要求全部作答后才可提交，`hasSubmitted` 防重复提交；提交后写入 `QuizAttempt` 并支持持久化
+- `QuizView`：知识点选择卡片、模式徽章、“生成 3 道题”、加载阶段、错误横幅、单选题作答；提交前不显示正确答案，提交后展示正确选项、用户选择、解析、知识点、得分与需要复习的知识点，支持“再练一次”；`CourseDetailView` 新增“知识点练习”入口，`TutorChatView` 工具栏新增“生成练习”入口
+- `StudyReportView`：展示测验次数、平均正确率、薄弱知识点（含需要复习原因与累计答错次数）、最近测验成绩；每个薄弱知识点提供“针对该知识点复习”入口，跳转到 `TutorChatView` 并自动填入该知识点的提示问题
+- FastAPI 后端：新增 `POST /api/v1/quizzes/generate`；请求含 topic / questionCount（默认 3）/ difficulty / context；新增 `QuizOption` / `QuizQuestion` / `QuizModelOutput` / `QuizGenerateResponse` Pydantic 模型，校验每题 4 个选项、选项 ID 唯一、correctOptionID 必须命中选项、题目 ID 唯一；`LLMService.generate_quiz` 只使用最多 5 个资料片段并限制模型仅依据片段出题，解析并校验模型返回 JSON（支持去除 ```json 代码块），不足资料返回 422 `INSUFFICIENT_MATERIAL`，输出格式非法返回 502 `QUIZ_OUTPUT_INVALID`，缺配置 503、模型失败 502 并隐藏堆栈与密钥
+- 后端单测新增 23 项（总计 42 项）：出题接口正常响应、缺配置、资料不足、模型失败不泄露密钥、非法模型输出、请求参数校验；提示词截断与约束、纯 JSON / 代码块 JSON 解析、题数 / 选项数 / 重复 ID / 正确答案越界 / 缺字段 / insufficientContext 校验、模型成功与异常包装
+
+### 未完成 / 待人工确认
+
+- 真实大模型出题端到端仍未验证：需在 `backend/.env` 填入真实 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` 并启动后端后，切到“真实 AI”生成练习题确认；当前以 Mock 与后端 fake LLM 单测覆盖正常 / 失败路径
+- 真实模式下 App 与本地 FastAPI 的出题网络联调待补（后端关闭时的错误展示已由 `QuizViewModelTests` 使用失败服务覆盖）
+
+### 本阶段验证结果
+
+- 后端：`cd backend && .venv/bin/python -m pytest -q` → **42 passed**
+- iOS XCTest：`xcodebuild test ... -only-testing:CourseMateTests` → **TEST SUCCEEDED，44/44 通过**
+  - 新增 `QuizGraderTests`：9 项通过（判分、四舍五入与未作答、满分 / 空题、最近答错与累计答错至少 2 次的薄弱点规则、跨尝试排序、汇总统计、JSON 编解码与非法 JSON 回退）
+  - 新增 `QuizViewModelTests`：5 项通过（Mock 固定题目可重复且结构合法、3 个预设主题、资料不足 / 未知主题报错、生成→作答→提交→持久化与防重复提交、真实模式失败不静默回退）
+  - `APIClientTests` 新增 1 项出题接口请求路径与响应解码测试；原有测试全部通过（无回归）
+- Simulator（iPhone 18 Pro / iOS 27.2，保留本地 8 份讲义数据覆盖安装）：
+  - 首页 → 继续学习 → 知识点练习：显示 3 个知识点、默认选中 TCP 慢启动、演示模式徽章与“生成 3 道题”按钮
+  - 点击生成：加载后展示 3 道单选题，每题 4 个选项，提交前未显示正确答案；未答完时提交按钮禁用并提示剩余题数
+  - 第 1 题选错（B）、第 2/3 题选对后提交：显示“测验完成 67 分，答对 2 / 3 题，需要复习 Slow Start”，每题显示“回答正确 / 回答错误”、你的选择、正确答案、解析与知识点，并提示记录已保存
+  - 复习记录 Tab：显示测验次数 1 次、平均正确率 67%、薄弱知识点 Slow Start（最近一次练习答错，累计答错 1 次 / 共 3 题）、最近测验 TCP Slow Start 67 分（2/3 题）
+  - 点击“针对该知识点复习”：跳转到 AI 答疑并自动预填“请结合课程资料讲解 TCP 慢启动阶段，为什么拥塞窗口会快速增长？”，发送后返回带讲义来源的回答
+  - 结束进程重启：复习记录仍保留测验次数、正确率、薄弱知识点与最近成绩
+
+### 风险与备注
+
+- 薄弱点统计按“同一次练习中该知识点出现任一错题”视为该次练习答错；复习记录跨课程按 courseID + knowledgePoint 聚合
+- 本地演示题库为固定 3 个知识点（Slow Start / Congestion Avoidance / Flow Control），其他主题在演示模式下会提示暂不支持；真实模式由后端模型按 context 生成
+- 练习生成与 AI 答疑各自实现了资料索引确保 / 检索逻辑，Prompt 6 可考虑抽取共享服务减少重复
+- 真实大模型出题未端到端验证，风险与 Prompt 3 相同：需配置 `.env` 后启动 FastAPI
+
+## Prompt 3 记录（检索服务与 AI 答疑）
 
 ### 已完成
 

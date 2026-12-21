@@ -65,6 +65,10 @@ struct APIClient: Sendable {
         try await post("/api/v1/chat", body: request, as: ChatResponse.self)
     }
 
+    func generateQuiz(_ request: QuizGenerateRequest) async throws -> GeneratedQuiz {
+        try await post("/api/v1/quizzes/generate", body: request, as: GeneratedQuiz.self)
+    }
+
     private func get<Response: Decodable>(_ path: String, as type: Response.Type) async throws -> Response {
         guard let url = makeURL(path) else { throw APIClientError.invalidURL }
         var request = URLRequest(url: url)

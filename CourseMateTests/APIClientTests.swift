@@ -85,6 +85,66 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(capturedRequest?.value(forHTTPHeaderField: "Content-Type"), "application/json")
     }
 
+    func testGenerateQuizSuccess() async throws {
+        var capturedRequest: URLRequest?
+        MockURLProtocol.requestHandler = { request in
+            capturedRequest = request
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            let data = Data(
+                """
+                {
+                  "id": "quiz-001",
+                  "topic": "TCP Slow Start",
+                  "questions": [
+                    {
+                      "id": "q1",
+                      "knowledgePoint": "Slow Start",
+                      "question": "慢启动阶段 cwnd 如何增长？",
+                      "options": [
+                        {"id": "A", "text": "指数增长"},
+                        {"id": "B", "text": "线性增长"},
+                        {"id": "C", "text": "不变"},
+                        {"id": "D", "text": "下降"}
+                      ],
+                      "correctOptionID": "A",
+                      "explanation": "每 RTT 约翻倍。"
+                    }
+                  ]
+                }
+                """.utf8
+            )
+            return (response, data)
+        }
+
+        let quizRequest = QuizGenerateRequest(
+            topic: "TCP Slow Start",
+            questionCount: 3,
+            difficulty: "normal",
+            context: [
+                ChatRequest.ContextItem(
+                    chunkID: "chunk-1",
+                    materialTitle: "测试讲义",
+                    pageNumber: 1,
+                    text: "慢启动阶段每 RTT 约翻倍。"
+                )
+            ]
+        )
+        let quiz = try await makeClient().generateQuiz(quizRequest)
+
+        XCTAssertEqual(quiz.id, "quiz-001")
+        XCTAssertEqual(quiz.topic, "TCP Slow Start")
+        XCTAssertEqual(quiz.questions.count, 1)
+        XCTAssertEqual(quiz.questions[0].options.count, 4)
+        XCTAssertEqual(quiz.questions[0].correctOptionID, "A")
+        XCTAssertEqual(capturedRequest?.httpMethod, "POST")
+        XCTAssertEqual(capturedRequest?.url?.path, "/api/v1/quizzes/generate")
+    }
+
     func testTimeoutThrowsExplicitTimeoutError() async {
         MockURLProtocol.requestHandler = { _ in
             throw URLError(.timedOut)

@@ -64,6 +64,190 @@ struct MockAIService: AIService {
         return ChatResponse(answer: answer, insufficientEvidence: false)
     }
 
+    func generateQuiz(request: QuizGenerateRequest) async throws -> GeneratedQuiz {
+        guard !request.context.isEmpty else {
+            throw QuizGenerationError.insufficientMaterial
+        }
+
+        try? await Task.sleep(nanoseconds: 250_000_000)
+
+        let normalizedTopic = request.topic
+            .folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "zh_CN"))
+            .lowercased()
+
+        let key: String
+        let questions: [QuizQuestion]
+        if containsAny(normalizedTopic, keywords: ["slow start", "慢启动", "slow-start"]) {
+            key = "slow-start"
+            questions = slowStartQuestions()
+        } else if containsAny(normalizedTopic, keywords: ["congestion avoidance", "拥塞避免"]) {
+            key = "congestion-avoidance"
+            questions = congestionAvoidanceQuestions()
+        } else if containsAny(normalizedTopic, keywords: ["flow control", "流量控制", "接收窗口"]) {
+            key = "flow-control"
+            questions = flowControlQuestions()
+        } else {
+            throw QuizGenerationError.unsupportedTopic
+        }
+
+        let count = max(1, min(request.questionCount, questions.count))
+        return GeneratedQuiz(
+            id: "mock-quiz-\(key)",
+            topic: request.topic,
+            questions: Array(questions.prefix(count))
+        )
+    }
+
+    private func makeQuestion(
+        id: String,
+        knowledgePoint: String,
+        question: String,
+        options: [(String, String)],
+        correctOptionID: String,
+        explanation: String
+    ) -> QuizQuestion {
+        QuizQuestion(
+            id: id,
+            knowledgePoint: knowledgePoint,
+            question: question,
+            options: options.map { QuizOption(id: $0.0, text: $0.1) },
+            correctOptionID: correctOptionID,
+            explanation: explanation
+        )
+    }
+
+    private func slowStartQuestions() -> [QuizQuestion] {
+        [
+            makeQuestion(
+                id: "mock-slow-start-q1",
+                knowledgePoint: "Slow Start",
+                question: "TCP 慢启动阶段，每收到一个新 ACK，拥塞窗口 cwnd 通常如何变化？",
+                options: [
+                    ("A", "增加 1 个 MSS"),
+                    ("B", "增加 1/cwnd 个 MSS"),
+                    ("C", "立即减半"),
+                    ("D", "保持不变")
+                ],
+                correctOptionID: "A",
+                explanation: "资料指出，慢启动阶段每收到一个 ACK，cwnd 增加 1 个 MSS，因此每经过一个 RTT 大约翻倍。"
+            ),
+            makeQuestion(
+                id: "mock-slow-start-q2",
+                knowledgePoint: "Slow Start",
+                question: "TCP 慢启动阶段拥塞窗口随时间的变化最接近哪种增长方式？",
+                options: [
+                    ("A", "线性增长"),
+                    ("B", "指数增长"),
+                    ("C", "保持不变"),
+                    ("D", "对数下降")
+                ],
+                correctOptionID: "B",
+                explanation: "慢启动阶段 cwnd 每经过一个 RTT 大约翻倍，因此呈指数增长。"
+            ),
+            makeQuestion(
+                id: "mock-slow-start-q3",
+                knowledgePoint: "Slow Start",
+                question: "慢启动阶段通常在什么条件下结束并进入拥塞避免？",
+                options: [
+                    ("A", "cwnd 达到或超过慢启动阈值 ssthresh"),
+                    ("B", "收到第一个 ACK"),
+                    ("C", "接收窗口 rwnd 变为 0"),
+                    ("D", "连接建立完成")
+                ],
+                correctOptionID: "A",
+                explanation: "资料说明，当 cwnd 达到或超过慢启动阈值 ssthresh 时，慢启动结束并进入拥塞避免阶段。"
+            )
+        ]
+    }
+
+    private func congestionAvoidanceQuestions() -> [QuizQuestion] {
+        [
+            makeQuestion(
+                id: "mock-ca-q1",
+                knowledgePoint: "Congestion Avoidance",
+                question: "TCP 进入拥塞避免阶段后，cwnd 大约呈现哪种变化？",
+                options: [
+                    ("A", "每经过一个 RTT 增加约 1 个 MSS，呈线性增长"),
+                    ("B", "每经过一个 RTT 翻倍"),
+                    ("C", "每个 ACK 增加 1 个 MSS，持续指数增长"),
+                    ("D", "始终保持不变")
+                ],
+                correctOptionID: "A",
+                explanation: "拥塞避免阶段 cwnd 每经过一个 RTT 大约只增加 1 个 MSS，呈线性增长。"
+            ),
+            makeQuestion(
+                id: "mock-ca-q2",
+                knowledgePoint: "Congestion Avoidance",
+                question: "拥塞避免阶段每收到一个新 ACK，cwnd 通常增加多少？",
+                options: [
+                    ("A", "1 个 MSS"),
+                    ("B", "1/cwnd 个报文段"),
+                    ("C", "cwnd/2 个报文段"),
+                    ("D", "2 个 MSS")
+                ],
+                correctOptionID: "B",
+                explanation: "拥塞避免阶段每收到一个新 ACK，cwnd 增加 1/cwnd 个报文段，累计一个 RTT 约增加 1 个 MSS。"
+            ),
+            makeQuestion(
+                id: "mock-ca-q3",
+                knowledgePoint: "Congestion Avoidance",
+                question: "AIMD 的含义是什么？",
+                options: [
+                    ("A", "加性增大、乘性减小"),
+                    ("B", "乘性增大、加性减小"),
+                    ("C", "固定窗口大小"),
+                    ("D", "随机调整窗口大小")
+                ],
+                correctOptionID: "A",
+                explanation: "TCP 拥塞控制遵循 AIMD，即加性增大（Additive Increase）、乘性减小（Multiplicative Decrease）。"
+            )
+        ]
+    }
+
+    private func flowControlQuestions() -> [QuizQuestion] {
+        [
+            makeQuestion(
+                id: "mock-flow-q1",
+                knowledgePoint: "Flow Control",
+                question: "接收窗口 rwnd 是由哪一方通告的？",
+                options: [
+                    ("A", "发送方根据网络拥塞估算"),
+                    ("B", "接收方在 TCP 首部中通告"),
+                    ("C", "路由器在转发时修改"),
+                    ("D", "由应用层随机指定")
+                ],
+                correctOptionID: "B",
+                explanation: "接收窗口 rwnd 由接收方在 TCP 首部中通告，反映接收缓冲区的可用空间。"
+            ),
+            makeQuestion(
+                id: "mock-flow-q2",
+                knowledgePoint: "Flow Control",
+                question: "发送方可用的发送窗口通常等于什么？",
+                options: [
+                    ("A", "cwnd + rwnd"),
+                    ("B", "max(cwnd, rwnd)"),
+                    ("C", "min(cwnd, rwnd)"),
+                    ("D", "固定为 1 个 MSS")
+                ],
+                correctOptionID: "C",
+                explanation: "发送窗口受拥塞窗口和接收窗口共同限制，取两者较小值：min(cwnd, rwnd)。"
+            ),
+            makeQuestion(
+                id: "mock-flow-q3",
+                knowledgePoint: "Flow Control",
+                question: "当接收方通告 rwnd = 0 时，发送方通常会采取什么措施？",
+                options: [
+                    ("A", "继续全速发送数据"),
+                    ("B", "暂停发送并进行窗口探测"),
+                    ("C", "立即断开连接"),
+                    ("D", "把 cwnd 设为 0 并退出连接")
+                ],
+                correctOptionID: "B",
+                explanation: "当 rwnd 为 0 时，发送方暂停发送，并通过窗口探测询问接收方缓冲区是否恢复。"
+            )
+        ]
+    }
+
     private func genericAnswer(from context: [ChatRequest.ContextItem], sourceLabel: String) -> String {
         let excerpts = context.prefix(2).map { chunk -> String in
             let cleaned = chunk.text

@@ -30,7 +30,7 @@ final class AppContainer {
         self.paths = paths
         self.indexer = MaterialIndexer(paths: paths)
 
-        let schema = Schema([Course.self, StudyMaterial.self, ChatMessage.self])
+        let schema = Schema([Course.self, StudyMaterial.self, ChatMessage.self, QuizAttempt.self])
         do {
             let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: isStoredInMemoryOnly)
             self.modelContainer = try ModelContainer(for: schema, configurations: [configuration])

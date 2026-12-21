@@ -23,8 +23,11 @@ struct CourseDetailView: View {
                     Label("AI 答疑", systemImage: "bubble.left.and.text.bubble.right")
                 }
 
-                Label("知识点练习（后续阶段）", systemImage: "checklist")
-                    .foregroundStyle(.secondary)
+                NavigationLink {
+                    QuizView(course: course)
+                } label: {
+                    Label("知识点练习", systemImage: "checklist")
+                }
             }
         }
         .navigationTitle(course.title)

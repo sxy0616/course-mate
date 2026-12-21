@@ -12,6 +12,14 @@ class ModelUnavailableError(Exception):
     """模型调用失败或返回空内容。"""
 
 
+class InsufficientMaterialError(Exception):
+    """课程资料不足，无法生成练习题。"""
+
+
+class InvalidQuizOutputError(Exception):
+    """模型返回的练习题不符合 JSON 结构或数量要求。"""
+
+
 def error_response(status_code: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
@@ -34,6 +42,22 @@ def register_exception_handlers(app: FastAPI) -> None:
             502,
             "MODEL_UNAVAILABLE",
             "AI 服务暂时不可用，请稍后重试。",
+        )
+
+    @app.exception_handler(InsufficientMaterialError)
+    async def handle_insufficient_material(_: Request, __: InsufficientMaterialError) -> JSONResponse:
+        return error_response(
+            422,
+            "INSUFFICIENT_MATERIAL",
+            "当前课程资料没有提供足够依据，无法生成练习题。",
+        )
+
+    @app.exception_handler(InvalidQuizOutputError)
+    async def handle_invalid_quiz_output(_: Request, __: InvalidQuizOutputError) -> JSONResponse:
+        return error_response(
+            502,
+            "QUIZ_OUTPUT_INVALID",
+            "AI 生成的练习题格式无效，请稍后重试。",
         )
 
     @app.exception_handler(RequestValidationError)

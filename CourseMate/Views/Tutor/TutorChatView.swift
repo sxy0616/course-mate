@@ -3,13 +3,14 @@ import SwiftData
 
 struct TutorChatView: View {
     let course: Course
+    let initialQuestion: String?
 
     @Environment(\.modelContext) private var modelContext
     @Environment(AppContainer.self) private var container
     @Query private var messages: [ChatMessage]
 
     @State private var viewModel: TutorViewModel?
-    @State private var inputText = ""
+    @State private var inputText: String
     @FocusState private var isInputFocused: Bool
 
     private let suggestedQuestions = [
@@ -19,8 +20,10 @@ struct TutorChatView: View {
         "这份资料是否解释了 TCP Vegas？"
     ]
 
-    init(course: Course) {
+    init(course: Course, initialQuestion: String? = nil) {
         self.course = course
+        self.initialQuestion = initialQuestion
+        _inputText = State(initialValue: initialQuestion ?? "")
         let courseID = course.id
         _messages = Query(
             filter: #Predicate<ChatMessage> { $0.courseID == courseID },
@@ -44,6 +47,15 @@ struct TutorChatView: View {
         }
         .navigationTitle("AI 答疑")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    QuizView(course: course)
+                } label: {
+                    Label("生成练习", systemImage: "checklist")
+                }
+            }
+        }
         .task {
             if viewModel == nil {
                 viewModel = TutorViewModel(paths: container.paths, indexer: container.indexer)
