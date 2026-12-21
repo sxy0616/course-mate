@@ -185,6 +185,18 @@ private extension KeywordRetriever {
         return result
     }
 
+    static func chineseMatchingTerms(from segment: String) -> [String] {
+        let characters = Array(segment)
+        guard characters.count > 2 else {
+            return characters.count >= 2 ? [segment] : []
+        }
+        var bigrams: [String] = []
+        for index in 0..<(characters.count - 1) {
+            bigrams.append(String(characters[index...index + 1]))
+        }
+        return bigrams
+    }
+
     static func isHan(_ character: Character) -> Bool {
         character.unicodeScalars.allSatisfy { scalar in
             (0x4E00...0x9FFF).contains(scalar.value) || (0x3400...0x4DBF).contains(scalar.value)
@@ -202,9 +214,11 @@ private extension KeywordRetriever {
                 terms.append(QueryTerm(text: token, kind: .english))
             }
         }
-        for term in chineseTerms(from: normalized) {
-            if seen.insert("zh:\(term)").inserted {
-                terms.append(QueryTerm(text: term, kind: .chinese))
+        for segment in chineseTerms(from: normalized) {
+            for term in chineseMatchingTerms(from: segment) {
+                if seen.insert("zh:\(term)").inserted {
+                    terms.append(QueryTerm(text: term, kind: .chinese))
+                }
             }
         }
 

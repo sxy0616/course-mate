@@ -35,3 +35,4 @@ venv/
 
 # 本地测试讲义（不提交到仓库）
 TestSamples/
+CourseMate/Resources/LocalHandouts/

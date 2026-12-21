@@ -110,6 +110,24 @@ final class KeywordRetrieverTests: XCTestCase {
         XCTAssertTrue(results.isEmpty)
     }
 
+    func testParaphrasedChineseWordingStillMatches() {
+        let chunks = [
+            makeChunk(
+                id: "ch06-p24",
+                pageNumber: 24,
+                content: "TCP 慢启动阶段 cwnd 随时间指数增长。每收到 1 个新 ACK，窗口大小就 +1 MSS，目标是为了快速爬升 cwnd。"
+            )
+        ]
+        let retriever = KeywordRetriever()
+
+        let results = retriever.retrieve(
+            query: "为什么 TCP 慢启动阶段的拥塞窗口会快速增长？",
+            from: chunks
+        )
+
+        XCTAssertEqual(results.first?.pageNumber, 24)
+    }
+
     func testEnglishAbbreviationAndCaseWhitespaceNormalization() {
         let chunks = [
             makeChunk(id: "p1", pageNumber: 1, content: "Slow\nStart increases  cwnd each RTT."),
