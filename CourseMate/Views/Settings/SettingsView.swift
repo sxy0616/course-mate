@@ -125,7 +125,7 @@ struct SettingsView: View {
                 Section("关于") {
                     LabeledContent("App 版本", value: appVersion)
                     LabeledContent("项目", value: "课伴 CourseMate")
-                    LabeledContent("开发阶段", value: "Prompt 5 · 语音朗读与交互完善")
+                    LabeledContent("开发阶段", value: "Prompt 6 · 持久化、异常处理与完整回归")
                 }
             }
             .navigationTitle("设置")

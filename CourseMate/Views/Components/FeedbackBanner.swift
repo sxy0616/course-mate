@@ -25,6 +25,8 @@ struct FeedbackBanner: View {
 
     let message: String
     var style: Style = .error
+    var actionTitle: String?
+    var onAction: (() -> Void)?
     var onDismiss: (() -> Void)?
 
     var body: some View {
@@ -36,6 +38,12 @@ struct FeedbackBanner: View {
                 .font(.footnote)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
+            if let actionTitle, let onAction {
+                Button(actionTitle, action: onAction)
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
             if let onDismiss {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")

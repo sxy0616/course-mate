@@ -13,7 +13,7 @@
 | Prompt 3 | 检索服务与 AI 答疑（先 Mock，后 Remote） | 已完成 |
 | Prompt 4 | 智能练习、判分与薄弱点 | 已完成 |
 | Prompt 5 | 语音朗读与交互完善 | 已完成 |
-| Prompt 6 | 持久化、异常处理与完整回归 | 未开始 |
+| Prompt 6 | 持久化、异常处理与完整回归 | 已完成 |
 | Prompt 7 | 演示版本与课程提交材料 | 未开始 |
 
 ## Gate 0 环境检查记录
@@ -50,7 +50,72 @@ CourseMate/
 └── CourseMate_TRAE_Implementation_Pack.md
 ```
 
-## 当前状态（Prompt 5 语音朗读与交互完善）
+## 当前状态（Prompt 6 持久化、异常处理与完整回归）
+
+### 已完成
+
+- 全量审计：逐项检查全部 Swift 源码、XCTest、FastAPI 后端与 `docs/PROGRESS.md`；未删除任何测试、未放宽断言
+- SwiftData 持久化：`Course` / `StudyMaterial` / `ChatMessage` / `QuizAttempt` 均由磁盘 `ModelContainer` 持久化；新增 `PersistenceTests` 写入四类模型后销毁并重建容器，验证标题、页码、来源列表、测验答题记录与薄弱点完整恢复；模拟器结束进程重启后课程、对话、测验记录保留
+- 文件存储：导入 PDF 复制到 `Application Support/Materials/<UUID>.pdf`，按页索引 JSON 写入 `Application Support/Indexes/<UUID>.json`；模拟器沙盒实测全新安装生成 8 个预置 PDF + 8 个索引 JSON，导入测试 PDF 后增加对应 PDF 与 JSON，空白 / 损坏 PDF 保留 PDF 但不生成索引
+- 删除与导入反馈：资料列表新增左滑删除，`MaterialLibraryViewModel.deleteMaterial` 同步清理 PDF 与索引 JSON，文件删除失败时保留资料并显示“删除资料失败：…”；导入失败提示“导入 PDF 失败：…”，保存失败会删除已复制文件并回滚插入；清除学习记录成功 / 失败均有提示
+- 空白 / 损坏 PDF：`PDFTextExtractor` 对 0 字节与损坏文件抛出 `unreadablePDF`（新增 0 字节单测）；导入后标记“索引失败”并显示“无法读取该 PDF 文件，文件可能已损坏或不是有效的 PDF。”或“未提取到可搜索文字，该 PDF 可能是扫描版或空文档。”；`PDFReaderView` 新增文件检查状态，缺失 / 无法打开 / 空文档分别给出说明，不再显示空白页或崩溃
+- AI 异常处理与重试：沿用 `APIClient` 对超时、连接失败、非 2xx 错误信封与 JSON 解码失败的处理；真实模式失败仅显示错误与“重试”按钮，不写入伪造回答、不静默回退演示模式；`TutorViewModel.retryLastFailedPrompt` 复用原问题与历史，不重复写入用户消息；`FeedbackBanner` 支持可选操作按钮，答疑与练习错误横幅均提供重试
+- AI 模式切换：新增 `TutorViewModelTests` 以 Spy 服务断言演示模式调用 Mock、真实模式调用 Remote；设置页模式徽章与当前模式文案显式标注，切换后真实 / 演示链路与 `/health` 检测正常
+- 防重复发送 / 提交：`TutorViewModel` 等待服务期间拒绝重复发送（新增并发阻塞测试验证仅 1 条用户消息与 1 次模型调用）；`QuizViewModel` 的 `hasSubmitted` 防重复提交；模拟器快速连续点击发送仅产生 1 条用户消息与 1 条回答
+- 语音与页面切换：朗读开始 / 停止状态切换、返回上一页自动停止已在模拟器实测；沿用 `AppContainer.speechService` 共享实例
+- 结构整理：抽取 `CourseMaterialProvider` 统一资料索引与检索，`TutorViewModel` / `QuizViewModel` 不再重复实现；抽取 `AIModeBadge` 统一首页 / 答疑 / 练习 / 设置的模式徽章；首页“最近学习 / 最近测验”改为读取真实 `ChatMessage` 与 `QuizAttempt`，清除记录后正确恢复为“尚未开始 / 暂无记录”
+- 后端异常路径：沿用 42 项 pytest，覆盖缺配置 503、模型失败 502、非法输出 502、不足资料 422、错误信封不泄露密钥等
+
+### 修改文件
+
+- 新增：`CourseMate/Services/CourseMaterialProvider.swift`、`CourseMate/Views/Components/AIModeBadge.swift`、`CourseMateTests/TutorViewModelTests.swift`、`CourseMateTests/PersistenceTests.swift`
+- 修改：`CourseMate/ViewModels/TutorViewModel.swift`、`CourseMate/ViewModels/QuizViewModel.swift`、`CourseMate/ViewModels/MaterialLibraryViewModel.swift`、`CourseMate/Views/Tutor/TutorChatView.swift`、`CourseMate/Views/Quiz/QuizView.swift`、`CourseMate/Views/Home/CourseHomeView.swift`、`CourseMate/Views/Materials/MaterialLibraryView.swift`、`CourseMate/Views/Materials/PDFReaderView.swift`、`CourseMate/Views/Components/FeedbackBanner.swift`、`CourseMate/Views/Settings/SettingsView.swift`、`CourseMateTests/MaterialLibraryViewModelTests.swift`、`CourseMateTests/PDFTextExtractorTests.swift`、`docs/PROGRESS.md`
+
+### 未完成 / 待人工确认
+
+- TTS 仍未进行录音回放听音确认（仅验证状态切换与页面切换停止）；`AVAudioSession` 主线程同步激活的系统警告保留
+- 模拟器回归中的自由文本提问使用英文问题（通过英文键盘按键输入）验证；中文输入与固定建议问题已在“针对该知识点复习”预填链路中验证
+- 模拟器当前保留 3 份 T04 / T05 测试导入资料（`T04导入测试`、`空白无文本`、`损坏文件`），不影响仓库与预置 8 份讲义
+
+### 本阶段验证结果
+
+- 后端：`cd backend && .venv/bin/python -m pytest -q` → **42 passed，0 failed**
+- iOS XCTest：`xcodebuild test -project CourseMate.xcodeproj -scheme CourseMate ... -only-testing:CourseMateTests` → **TEST SUCCEEDED，58/58 通过，0 failed**
+  - 原有 47 项全部通过；新增 11 项：`TutorViewModelTests` 4 项（模式路由、失败重试不重复用户消息、并发重复发送拦截、资料外问题无来源）、`PersistenceTests` 2 项（四类模型跨容器重开恢复、AppPaths 位于 Application Support）、`MaterialLibraryViewModelTests` 4 项（损坏 PDF、缺失文件、删除成功、删除失败保留资料并提示）、`PDFTextExtractorTests` 1 项（空文件）
+  - 套件分布：APIClient 6 / KeywordRetriever 11 / MaterialIndexer 6 / MaterialLibraryViewModel 6 / PDFTextExtractor 6 / Persistence 2 / QuizGrader 9 / QuizViewModel 5 / SpeechService 3 / TutorViewModel 4
+- Simulator（iPhone 18 Pro / iOS 27.2）：T01–T18 逐项实测 **全部 PASS**，无 FAIL / BLOCKED；失败项复现步骤：无
+
+#### T01–T18 回归结果
+
+| 编号 | 场景 | 结果 | 实测证据 |
+|---|---|---|---|
+| T01 | 首次启动 | PASS | 卸载重装后打开显示“计算机网络”示例课程、演示模式徽章、统计“尚未开始 / 暂无记录”，非空白页 |
+| T02 | 课程资料 | PASS | 全新安装自动播种 8 份预置讲义，索引后均显示“可检索”及页数 14/18/31/43/52/43/25/12 |
+| T03 | PDF 阅读 | PASS | 打开第 01 章显示“第 1 / 14 页”，点“下一页”变为“第 2 / 14 页”，页面正常渲染 |
+| T04 | PDF 导入 | PASS | 通过系统文件选择器从“我的 iPhone > Downloads”导入 `T04导入测试.pdf`，列表显示“可检索、14 页”；沙盒 Materials 新增 PDF、Indexes 新增 JSON |
+| T05 | 空 PDF / 无文本 PDF | PASS | 导入 `空白无文本.pdf` 显示“索引失败、2 页”及扫描版 / 空文档提示；导入 `损坏文件.pdf` 显示“索引失败、页数待解析”及损坏提示；打开损坏文件阅读器显示“无法打开 PDF 文件”，空白 PDF 可打开“第 1 / 2 页”，均不崩溃 |
+| T06 | 资料内问题 | PASS | 演示模式问 “Slow start congestion window” 返回慢启动回答及真实页码《第06章 传输层》19 / 22 / 23 页；点击来源跳转阅读器定位“第 19 / 43 页”；真实模式问 “Slow start window” 返回 DeepSeek 基于 23 / 24 页的回答 |
+| T07 | 资料外问题 | PASS | 演示模式问 “Quantum mechanics” 返回固定回答“当前课程资料没有提供足够依据…”，无伪造来源；单测断言不调用 AI 且 sources 为空 |
+| T08 | 重复发送 | PASS | 慢响应期间连续点击“发送”，仅新增 1 条用户消息与 1 条回答；单测并发发送仅 1 次模型调用 |
+| T09 | 网络中断 | PASS | 停止 FastAPI 后真实模式发送 “Flow control”，显示“网络请求失败：无法连接到本地后端服务…”与“重试”按钮、界面可操作；重启后端点击“重试”成功返回基于第 04 / 06 / 05 章页码的回答，无重复用户消息 |
+| T10 | 生成测验 | PASS | 演示模式生成 3 道 4 选项单选题；真实模式（DeepSeek）选中 TCP 慢启动生成 3 道结构合法、选项语义完整的单选题 |
+| T11 | 判分 | PASS | 模拟器第 1 题选错、第 2 / 3 题选对提交，显示“测验完成 67 分，答对 2 / 3 题”，逐题显示回答正确 / 错误、你的选择、正确答案、解析与知识点；9 项 QuizGrader 单测覆盖 |
+| T12 | 薄弱点 | PASS | 提交后“需要复习 Slow Start”；复习记录显示测验次数 3 次、平均正确率 67%、Slow Start（最近一次答错，累计答错 3 次 / 共 9 题） |
+| T13 | 针对复习 | PASS | 点击“针对该知识点复习”跳转 AI 答疑并预填问题，点击发送返回带第 06 章 3 / 19 / 24 页来源的回答 |
+| T14 | 语音朗读 | PASS | 点击“朗读总结”变为“停止朗读总结”，再点恢复；朗读中返回上一页再进入，按钮恢复“朗读总结”，确认切页已停止 |
+| T15 | 持久化 | PASS | 结束进程重启后，首页最近学习时间与 67 分成绩、AI 答疑历史回答及来源、复习记录 3 次测验均保留；PersistenceTests 覆盖跨容器恢复 |
+| T16 | 演示模式 | PASS | 首页 / 答疑 / 练习 / 设置均显示“演示模式”标签及说明，回答使用固定样例；设置页可切换回演示模式 |
+| T17 | 真实模式 | PASS | 设置显示“当前 AI 模式：真实 AI”、/health 显示“可连接 · 模型参数已配置”；真实模式完成答疑与出题，并显示实际引用的讲义页码；失败时不静默回退 |
+| T18 | 清除记录 | PASS | 点击“清除本地学习记录”弹出二次确认；点“取消”后 3 次测验记录仍在；点“确认清除”显示“已清除对话消息与测验记录。”，复习记录变为“暂无学习记录”、答疑历史清空、首页恢复“尚未开始 / 暂无记录”，资料 PDF / 索引与 AI 模式不受影响 |
+
+### 风险与备注
+
+- 语音朗读仍未听音确认；`AVAudioSession` 主线程警告未处理（不影响功能）
+- 模拟器自由文本输入受工具键盘输入方式限制，回归使用英文问题；实际 App 支持中文输入（T13 预填问题已验证）
+- 本地真实 API 测试仍依赖 `backend/.env` 中的 DeepSeek 密钥与后台 FastAPI 进程；公用电脑清理约定不变（用户表示“今天就到这里”时删除本地密钥并停止后端）
+- 模拟器当前已恢复为演示模式；保留的 3 份测试导入资料可在 App 内左滑删除
+
+## Prompt 5 记录（语音朗读与交互完善）
 
 ### 已完成
 

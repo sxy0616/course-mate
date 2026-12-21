@@ -19,15 +19,24 @@ enum TutorLoadingStage: Equatable {
 @MainActor
 @Observable
 final class TutorViewModel {
-    private let paths: AppPaths
-    private let indexer: MaterialIndexer
-    private let retriever: KeywordRetriever
+    private struct FailedPrompt {
+        let question: String
+        let courseID: UUID
+        let history: [ChatRequest.HistoryItem]
+    }
+
+    private let materialProvider: CourseMaterialProvider
     private let mockService: AIService
     private let remoteService: AIService
+    private var failedPrompt: FailedPrompt?
 
     var isSending = false
     var loadingStage: TutorLoadingStage?
     var errorMessage: String?
+
+    var canRetryLastFailedPrompt: Bool {
+        failedPrompt != nil
+    }
 
     init(
         paths: AppPaths = .live(),
@@ -36,9 +45,11 @@ final class TutorViewModel {
         mockService: AIService = MockAIService(),
         remoteService: AIService? = nil
     ) {
-        self.paths = paths
-        self.indexer = indexer ?? MaterialIndexer(paths: paths)
-        self.retriever = retriever
+        self.materialProvider = CourseMaterialProvider(
+            paths: paths,
+            indexer: indexer,
+            retriever: retriever
+        )
         self.mockService = mockService
         self.remoteService = remoteService ?? RemoteAIService()
     }
@@ -56,17 +67,72 @@ final class TutorViewModel {
         isSending = true
         loadingStage = .retrieving
         errorMessage = nil
+        failedPrompt = nil
         defer {
             isSending = false
             loadingStage = nil
         }
 
+        let history = existingMessages.suffix(6).map {
+            ChatRequest.HistoryItem(role: $0.chatRole.rawValue, content: $0.content)
+        }
         let userMessage = ChatMessage(courseID: courseID, role: .user, content: trimmed)
         modelContext.insert(userMessage)
-        save(modelContext)
+        guard save(modelContext) else {
+            modelContext.delete(userMessage)
+            return
+        }
 
-        let materials = await ensureIndexedMaterials(for: courseID, context: modelContext)
-        let retrieved = await retrieveChunks(question: trimmed, from: materials)
+        await requestAnswer(
+            question: trimmed,
+            courseID: courseID,
+            history: Array(history),
+            mode: mode,
+            modelContext: modelContext
+        )
+    }
+
+    /// 真实模式请求失败后重试同一条问题，不重复写入用户消息。
+    func retryLastFailedPrompt(mode: AIMode, modelContext: ModelContext) async {
+        guard let failed = failedPrompt, !isSending else { return }
+
+        isSending = true
+        loadingStage = .retrieving
+        errorMessage = nil
+        defer {
+            isSending = false
+            loadingStage = nil
+        }
+
+        await requestAnswer(
+            question: failed.question,
+            courseID: failed.courseID,
+            history: failed.history,
+            mode: mode,
+            modelContext: modelContext
+        )
+    }
+
+    private func requestAnswer(
+        question: String,
+        courseID: UUID,
+        history: [ChatRequest.HistoryItem],
+        mode: AIMode,
+        modelContext: ModelContext
+    ) async {
+        let materials: [StudyMaterial]
+        do {
+            materials = try await materialProvider.ensureIndexedMaterials(
+                for: courseID,
+                context: modelContext
+            )
+        } catch {
+            failedPrompt = FailedPrompt(question: question, courseID: courseID, history: history)
+            errorMessage = "读取课程资料失败：\(error.localizedDescription)"
+            return
+        }
+
+        let retrieved = await materialProvider.retrieveChunks(query: question, from: materials)
 
         guard !retrieved.isEmpty else {
             let message = ChatMessage(
@@ -76,15 +142,17 @@ final class TutorViewModel {
                 sources: []
             )
             modelContext.insert(message)
-            save(modelContext)
+            if save(modelContext) {
+                failedPrompt = nil
+            } else {
+                modelContext.delete(message)
+                failedPrompt = FailedPrompt(question: question, courseID: courseID, history: history)
+            }
             return
         }
 
-        let history = existingMessages.suffix(6).map {
-            ChatRequest.HistoryItem(role: $0.chatRole.rawValue, content: $0.content)
-        }
         let request = ChatRequest(
-            question: trimmed,
+            question: question,
             context: retrieved.map {
                 ChatRequest.ContextItem(
                     chunkID: $0.id,
@@ -93,7 +161,7 @@ final class TutorViewModel {
                     text: $0.content
                 )
             },
-            history: Array(history)
+            history: history
         )
         let sources = deduplicatedSources(from: retrieved)
 
@@ -108,54 +176,16 @@ final class TutorViewModel {
                 sources: response.insufficientEvidence ? [] : sources
             )
             modelContext.insert(assistantMessage)
-            save(modelContext)
+            if save(modelContext) {
+                failedPrompt = nil
+            } else {
+                modelContext.delete(assistantMessage)
+                failedPrompt = FailedPrompt(question: question, courseID: courseID, history: history)
+            }
         } catch {
+            failedPrompt = FailedPrompt(question: question, courseID: courseID, history: history)
             errorMessage = "\(error.localizedDescription) 可检查后端服务，或在设置中切换到演示模式后重试。"
         }
-    }
-
-    private func ensureIndexedMaterials(for courseID: UUID, context: ModelContext) async -> [StudyMaterial] {
-        let materials = (try? context.fetch(
-            FetchDescriptor<StudyMaterial>(predicate: #Predicate { $0.courseID == courseID })
-        )) ?? []
-
-        for material in materials where material.status == .pending || material.status == .indexing {
-            let materialID = material.id
-            let title = material.title
-            let storedFileName = material.storedFileName
-            material.indexStatus = MaterialIndexStatus.indexing.rawValue
-            save(context)
-            do {
-                let result = try await indexer.index(
-                    materialID: materialID,
-                    materialTitle: title,
-                    pdfURL: paths.materialFileURL(named: storedFileName)
-                )
-                material.pageCount = result.pageCount
-                material.indexStatus = MaterialIndexStatus.ready.rawValue
-            } catch {
-                material.indexStatus = MaterialIndexStatus.failed.rawValue
-            }
-            save(context)
-        }
-        return materials
-    }
-
-    private func retrieveChunks(question: String, from materials: [StudyMaterial]) async -> [RetrievedChunk] {
-        let readyIDs = materials.filter { $0.status == .ready }.map(\.id)
-        guard !readyIDs.isEmpty else { return [] }
-
-        let indexer = self.indexer
-        let retriever = self.retriever
-        return await Task.detached(priority: .userInitiated) {
-            var chunks: [TextChunk] = []
-            for materialID in readyIDs {
-                if let loaded = try? indexer.loadChunks(for: materialID) {
-                    chunks.append(contentsOf: loaded)
-                }
-            }
-            return retriever.retrieve(query: question, from: chunks)
-        }.value
     }
 
     private func deduplicatedSources(from chunks: [RetrievedChunk]) -> [ChatSourceReference] {
@@ -176,11 +206,14 @@ final class TutorViewModel {
         return sources
     }
 
-    private func save(_ context: ModelContext) {
+    @discardableResult
+    private func save(_ context: ModelContext) -> Bool {
         do {
             try context.save()
+            return true
         } catch {
             errorMessage = "保存对话记录失败：\(error.localizedDescription)"
+            return false
         }
     }
 }

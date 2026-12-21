@@ -68,12 +68,7 @@ struct TutorChatView: View {
 
     private var modeBanner: some View {
         HStack(spacing: 8) {
-            Label(container.aiMode.title, systemImage: container.aiMode.systemImage)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(modeColor.opacity(0.15), in: Capsule())
-                .foregroundStyle(modeColor)
+            AIModeBadge(mode: container.aiMode)
             Text(modeDescription)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -82,10 +77,6 @@ struct TutorChatView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(Color(.secondarySystemGroupedBackground))
-    }
-
-    private var modeColor: Color {
-        container.aiMode == .real ? Color.accentColor : Color.orange
     }
 
     private var modeDescription: String {
@@ -260,9 +251,13 @@ struct TutorChatView: View {
     private var composer: some View {
         VStack(spacing: 8) {
             if let errorMessage = viewModel?.errorMessage {
-                FeedbackBanner(message: errorMessage) {
-                    viewModel?.errorMessage = nil
-                }
+                let canRetry = viewModel?.canRetryLastFailedPrompt == true
+                FeedbackBanner(
+                    message: errorMessage,
+                    actionTitle: canRetry ? "重试" : nil,
+                    onAction: canRetry ? { retryLastFailedQuestion() } : nil,
+                    onDismiss: { viewModel?.errorMessage = nil }
+                )
                 .padding(.horizontal, 12)
             }
 
@@ -340,6 +335,17 @@ struct TutorChatView: View {
                 mode: mode,
                 modelContext: context
             )
+        }
+    }
+
+    private func retryLastFailedQuestion() {
+        guard let viewModel, viewModel.canRetryLastFailedPrompt else { return }
+        container.speechService.stop()
+        container.speechService.clearError()
+        let mode = container.aiMode
+        let context = modelContext
+        Task {
+            await viewModel.retryLastFailedPrompt(mode: mode, modelContext: context)
         }
     }
 

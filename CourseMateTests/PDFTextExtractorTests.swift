@@ -66,4 +66,13 @@ final class PDFTextExtractorTests: XCTestCase {
             XCTAssertEqual(error as? PDFTextExtractionError, .unreadablePDF)
         }
     }
+
+    func testThrowsUnreadablePDFForEmptyFile() throws {
+        let url = temporaryDirectory.appending(path: "empty.pdf")
+        try Data().write(to: url)
+
+        XCTAssertThrowsError(try PDFTextExtractor().extractDocument(from: url)) { error in
+            XCTAssertEqual(error as? PDFTextExtractionError, .unreadablePDF)
+        }
+    }
 }

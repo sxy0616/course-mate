@@ -62,21 +62,12 @@ struct QuizView: View {
 
     private var modeHeader: some View {
         HStack(spacing: 8) {
-            Label(container.aiMode.title, systemImage: container.aiMode.systemImage)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(modeColor.opacity(0.15), in: Capsule())
-                .foregroundStyle(modeColor)
+            AIModeBadge(mode: container.aiMode)
             Text(container.aiMode == .real ? "真实 AI · 根据本地检索片段出题" : "演示模式 · 使用固定题库")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
         }
-    }
-
-    private var modeColor: Color {
-        container.aiMode == .real ? Color.accentColor : Color.orange
     }
 
     private func topicSection(_ viewModel: QuizViewModel) -> some View {
@@ -156,8 +147,24 @@ struct QuizView: View {
     }
 
     private func errorBanner(_ message: String, viewModel: QuizViewModel) -> some View {
-        FeedbackBanner(message: message) {
-            viewModel.errorMessage = nil
+        let canRetry = viewModel.generatedQuiz == nil
+        return FeedbackBanner(
+            message: message,
+            actionTitle: canRetry ? "重试" : nil,
+            onAction: canRetry ? { regenerateQuiz(viewModel) } : nil,
+            onDismiss: { viewModel.errorMessage = nil }
+        )
+    }
+
+    private func regenerateQuiz(_ viewModel: QuizViewModel) {
+        container.speechService.stop()
+        container.speechService.clearError()
+        Task {
+            await viewModel.generateQuiz(
+                courseID: course.id,
+                mode: container.aiMode,
+                modelContext: modelContext
+            )
         }
     }
 

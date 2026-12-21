@@ -31,17 +31,20 @@ final class MaterialLibraryViewModel {
             }
         }
 
+        let materialID = UUID()
+        let storedFileName = "\(materialID.uuidString).pdf"
+        let destinationURL = paths.materialFileURL(named: storedFileName)
+        var didCopyFile = false
+        var insertedMaterial: StudyMaterial?
+
         do {
             try paths.ensureDirectoriesExist()
-
-            let materialID = UUID()
-            let storedFileName = "\(materialID.uuidString).pdf"
-            let destinationURL = paths.materialFileURL(named: storedFileName)
 
             if FileManager.default.fileExists(atPath: destinationURL.path) {
                 try FileManager.default.removeItem(at: destinationURL)
             }
             try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+            didCopyFile = true
 
             let rawTitle = sourceURL.deletingPathExtension().lastPathComponent
             let material = StudyMaterial(
@@ -54,11 +57,50 @@ final class MaterialLibraryViewModel {
                 indexStatus: MaterialIndexStatus.pending.rawValue
             )
             context.insert(material)
+            insertedMaterial = material
             try context.save()
-
-            await index(material: material, context: context)
         } catch {
+            if let insertedMaterial {
+                context.delete(insertedMaterial)
+            }
+            if didCopyFile {
+                try? FileManager.default.removeItem(at: destinationURL)
+            }
             importErrorMessage = "导入 PDF 失败：\(error.localizedDescription)"
+            return
+        }
+
+        if let insertedMaterial {
+            await index(material: insertedMaterial, context: context)
+        }
+    }
+
+    /// 删除资料时同时清理沙盒中的 PDF 与索引 JSON；文件删除失败时保留资料并提示原因。
+    func deleteMaterial(_ material: StudyMaterial, context: ModelContext) {
+        importErrorMessage = nil
+        let fileManager = FileManager.default
+        let fileURL = paths.materialFileURL(named: material.storedFileName)
+        let indexURL = paths.indexFileURL(for: material.id)
+
+        do {
+            if fileManager.fileExists(atPath: fileURL.path) {
+                try fileManager.removeItem(at: fileURL)
+            }
+            if fileManager.fileExists(atPath: indexURL.path) {
+                try fileManager.removeItem(at: indexURL)
+            }
+        } catch {
+            importErrorMessage = "删除资料失败：\(error.localizedDescription)"
+            return
+        }
+
+        indexErrorMessages[material.id] = nil
+        context.delete(material)
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            importErrorMessage = "删除资料失败：\(error.localizedDescription)"
         }
     }
 

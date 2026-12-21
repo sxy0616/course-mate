@@ -34,6 +34,13 @@ struct MaterialLibraryView: View {
                 } else {
                     ForEach(materials) { material in
                         materialRow(material)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    viewModel?.deleteMaterial(material, context: modelContext)
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                            }
                     }
                 }
             } header: {

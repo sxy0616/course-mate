@@ -4,6 +4,8 @@ import SwiftData
 struct CourseHomeView: View {
     @Environment(AppContainer.self) private var container
     @Query(sort: \Course.createdAt) private var courses: [Course]
+    @Query(sort: \ChatMessage.createdAt, order: .reverse) private var messages: [ChatMessage]
+    @Query(sort: \QuizAttempt.createdAt, order: .reverse) private var attempts: [QuizAttempt]
 
     var body: some View {
         NavigationStack {
@@ -42,15 +44,16 @@ struct CourseHomeView: View {
     }
 
     private var modeBadge: some View {
-        Label(container.aiMode.title, systemImage: container.aiMode.systemImage)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(
-                (container.aiMode == .real ? Color.accentColor : Color.orange).opacity(0.15),
-                in: Capsule()
-            )
-            .foregroundStyle(container.aiMode == .real ? Color.accentColor : Color.orange)
+        AIModeBadge(mode: container.aiMode)
+    }
+
+    private var lastStudyText: String {
+        messages.first.map { $0.createdAt.formatted(date: .abbreviated, time: .shortened) } ?? "尚未开始"
+    }
+
+    private var lastAttemptText: String {
+        guard let attempt = attempts.first else { return "暂无记录" }
+        return "\(attempt.score) 分（\(attempt.correctCount) / \(attempt.totalQuestions) 题）"
     }
 
     private func courseCard(_ course: Course) -> some View {
@@ -78,10 +81,10 @@ struct CourseHomeView: View {
             Divider()
 
             HStack(spacing: 0) {
-                statItem(title: "最近学习", value: "尚未开始")
+                statItem(title: "最近学习", value: lastStudyText)
                 Divider()
                     .frame(height: 32)
-                statItem(title: "最近测验", value: "暂无记录")
+                statItem(title: "最近测验", value: lastAttemptText)
             }
         }
         .padding(16)
@@ -95,6 +98,7 @@ struct CourseHomeView: View {
                 .foregroundStyle(.secondary)
             Text(value)
                 .font(.subheadline.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)

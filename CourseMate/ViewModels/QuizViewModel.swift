@@ -19,9 +19,7 @@ enum QuizLoadingStage: Equatable {
 @MainActor
 @Observable
 final class QuizViewModel {
-    private let paths: AppPaths
-    private let indexer: MaterialIndexer
-    private let retriever: KeywordRetriever
+    private let materialProvider: CourseMaterialProvider
     private let mockService: AIService
     private let remoteService: AIService
 
@@ -42,9 +40,11 @@ final class QuizViewModel {
         mockService: AIService = MockAIService(),
         remoteService: AIService? = nil
     ) {
-        self.paths = paths
-        self.indexer = indexer ?? MaterialIndexer(paths: paths)
-        self.retriever = retriever
+        self.materialProvider = CourseMaterialProvider(
+            paths: paths,
+            indexer: indexer,
+            retriever: retriever
+        )
         self.mockService = mockService
         self.remoteService = remoteService ?? RemoteAIService()
     }
@@ -79,8 +79,18 @@ final class QuizViewModel {
         }
 
         let topic = selectedTopic
-        let materials = await ensureIndexedMaterials(for: courseID, context: modelContext)
-        let retrieved = await retrieveChunks(query: topic.searchQuery, from: materials)
+        let materials: [StudyMaterial]
+        do {
+            materials = try await materialProvider.ensureIndexedMaterials(
+                for: courseID,
+                context: modelContext
+            )
+        } catch {
+            errorMessage = "读取课程资料失败：\(error.localizedDescription)"
+            return
+        }
+
+        let retrieved = await materialProvider.retrieveChunks(query: topic.searchQuery, from: materials)
         guard !retrieved.isEmpty else {
             errorMessage = QuizGenerationError.insufficientMaterial.localizedDescription
             return
@@ -155,57 +165,5 @@ final class QuizViewModel {
         gradeResult = nil
         savedAttemptSuccessfully = false
         errorMessage = nil
-    }
-
-    private func ensureIndexedMaterials(for courseID: UUID, context: ModelContext) async -> [StudyMaterial] {
-        let materials = (try? context.fetch(
-            FetchDescriptor<StudyMaterial>(predicate: #Predicate { $0.courseID == courseID })
-        )) ?? []
-
-        for material in materials where material.status == .pending || material.status == .indexing {
-            let materialID = material.id
-            let title = material.title
-            let storedFileName = material.storedFileName
-            material.indexStatus = MaterialIndexStatus.indexing.rawValue
-            save(context)
-            do {
-                let result = try await indexer.index(
-                    materialID: materialID,
-                    materialTitle: title,
-                    pdfURL: paths.materialFileURL(named: storedFileName)
-                )
-                material.pageCount = result.pageCount
-                material.indexStatus = MaterialIndexStatus.ready.rawValue
-            } catch {
-                material.indexStatus = MaterialIndexStatus.failed.rawValue
-            }
-            save(context)
-        }
-        return materials
-    }
-
-    private func retrieveChunks(query: String, from materials: [StudyMaterial]) async -> [RetrievedChunk] {
-        let readyIDs = materials.filter { $0.status == .ready }.map(\.id)
-        guard !readyIDs.isEmpty else { return [] }
-
-        let indexer = self.indexer
-        let retriever = self.retriever
-        return await Task.detached(priority: .userInitiated) {
-            var chunks: [TextChunk] = []
-            for materialID in readyIDs {
-                if let loaded = try? indexer.loadChunks(for: materialID) {
-                    chunks.append(contentsOf: loaded)
-                }
-            }
-            return retriever.retrieve(query: query, from: chunks)
-        }.value
-    }
-
-    private func save(_ context: ModelContext) {
-        do {
-            try context.save()
-        } catch {
-            errorMessage = "保存资料状态失败：\(error.localizedDescription)"
-        }
     }
 }
