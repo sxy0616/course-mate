@@ -86,6 +86,7 @@ struct QuizTopic: Identifiable, Hashable, Sendable {
         }) {
             return preset.promptQuestion
         }
-        return "请结合课程资料讲解「\(knowledgePoint)」这个知识点，并说明资料中的依据。"
+        // 只保留知识点本身，避免“请结合课程资料讲解……”这类填充词稀释检索覆盖率。
+        return "请说明\(knowledgePoint)"
     }
 }

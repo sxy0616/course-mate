@@ -19,6 +19,13 @@ final class QuizTopicTests: XCTestCase {
         XCTAssertEqual(topic.searchQuery, "第06章 传输层")
     }
 
+    func testWeakPointPromptStaysFocusedOnKnowledgePoint() {
+        XCTAssertEqual(
+            QuizTopic.promptQuestion(for: "物理层与比特差错"),
+            "请说明物理层与比特差错"
+        )
+    }
+
     func testMockQuizSupportsTransportLayerChapter() async throws {
         let chapter = StudyMaterial(
             courseID: UUID(),
@@ -46,8 +53,7 @@ final class QuizTopicTests: XCTestCase {
         XCTAssertEqual(quiz.questions.count, 3)
     }
 
-    func testMockQuizRejectsChaptersWithoutFixedBank() async {
-        let chapter = StudyMaterial(
+    func testMockQuizRejectsChaptersWithoutFixedBank() async {        let chapter = StudyMaterial(
             courseID: UUID(),
             title: "第02章 物理层",
             storedFileName: "test.pdf",

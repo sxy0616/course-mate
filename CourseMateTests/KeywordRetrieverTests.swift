@@ -180,4 +180,27 @@ final class KeywordRetrieverTests: XCTestCase {
 
         XCTAssertTrue(retriever.retrieve(query: "慢启动", from: []).isEmpty)
     }
+
+    func testFocusedWeakPointPromptHitsTargetPage() {
+        let chunks = [
+            makeChunk(
+                id: "phy-2",
+                pageNumber: 2,
+                content: "PHY Layer · 物理层。物理层负责在传输介质上传输比特流，并处理比特差错。"
+            ),
+            makeChunk(
+                id: "phy-3",
+                pageNumber: 3,
+                content: "信道带宽与数据速率，调制类型与 BPSK、QAM。"
+            )
+        ]
+        let retriever = KeywordRetriever()
+
+        let results = retriever.retrieve(
+            query: QuizTopic.promptQuestion(for: "物理层与比特差错"),
+            from: chunks
+        )
+
+        XCTAssertEqual(results.first?.pageNumber, 2)
+    }
 }
