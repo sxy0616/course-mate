@@ -8,6 +8,7 @@ struct CourseMateApp: App {
         WindowGroup {
             MainTabView()
                 .environment(container)
+                .tint(AppTheme.accent)
         }
         .modelContainer(container.modelContainer)
     }

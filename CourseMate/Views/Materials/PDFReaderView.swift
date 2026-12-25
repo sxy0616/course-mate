@@ -24,11 +24,17 @@ struct PDFReaderView: View {
         _pageCount = State(initialValue: max(0, initialPageCount))
     }
 
+    private var pageProgress: Double {
+        guard pageCount > 0 else { return 0 }
+        return min(max(Double(currentPageNumber) / Double(pageCount), 0), 1)
+    }
+
     var body: some View {
         Group {
             switch documentState {
             case .checking:
                 ProgressView("正在打开 PDF…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .ready:
                 PDFKitView(
                     documentURL: fileURL,
@@ -36,25 +42,26 @@ struct PDFReaderView: View {
                     pageCount: $pageCount
                 )
             case .missing:
-                ContentUnavailableView(
-                    "找不到 PDF 文件",
+                unavailableView(
+                    title: "找不到 PDF 文件",
                     systemImage: "doc.questionmark",
-                    description: Text("该资料文件可能已被移除，请重新导入。")
+                    description: "该资料文件可能已被移除，请重新导入。"
                 )
             case .unreadable:
-                ContentUnavailableView(
-                    "无法打开 PDF 文件",
+                unavailableView(
+                    title: "无法打开 PDF 文件",
                     systemImage: "exclamationmark.triangle",
-                    description: Text("该 PDF 文件可能已损坏或不是有效的 PDF。")
+                    description: "该 PDF 文件可能已损坏或不是有效的 PDF。"
                 )
             case .empty:
-                ContentUnavailableView(
-                    "PDF 内容为空",
+                unavailableView(
+                    title: "PDF 内容为空",
                     systemImage: "doc",
-                    description: Text("该 PDF 文件没有任何页面。")
+                    description: "该 PDF 文件没有任何页面。"
                 )
             }
         }
+        .appBackground()
         .safeAreaInset(edge: .bottom) {
             if documentState == .ready {
                 pageControls
@@ -68,36 +75,82 @@ struct PDFReaderView: View {
     }
 
     private var pageControls: some View {
-        HStack {
-            Button {
-                if currentPageNumber > 1 {
-                    currentPageNumber -= 1
+        VStack(spacing: 8) {
+            ProgressView(value: pageProgress)
+                .tint(AppTheme.accent)
+
+            HStack(spacing: 16) {
+                pageButton(systemImage: "chevron.left", label: "上一页", enabled: currentPageNumber > 1) {
+                    if currentPageNumber > 1 { currentPageNumber -= 1 }
                 }
-            } label: {
-                Label("上一页", systemImage: "chevron.left")
-            }
-            .disabled(currentPageNumber <= 1)
 
-            Spacer()
-
-            Text(pageCount > 0 ? "第 \(currentPageNumber) / \(pageCount) 页" : "第 \(currentPageNumber) 页")
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
-            Button {
-                if currentPageNumber < pageCount {
-                    currentPageNumber += 1
+                VStack(spacing: 1) {
+                    Text("\(currentPageNumber) / \(max(pageCount, 1))")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                    Text("页码")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
-            } label: {
-                Label("下一页", systemImage: "chevron.right")
+                .frame(minWidth: 72)
+
+                pageButton(
+                    systemImage: "chevron.right",
+                    label: "下一页",
+                    enabled: pageCount > 0 && currentPageNumber < pageCount
+                ) {
+                    if currentPageNumber < pageCount { currentPageNumber += 1 }
+                }
             }
-            .disabled(pageCount == 0 || currentPageNumber >= pageCount)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(.bar, ignoresSafeAreaEdges: .bottom)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(.regularMaterial)
+        .overlay(alignment: .top) {
+            Divider()
+        }
+    }
+
+    private func pageButton(
+        systemImage: String,
+        label: String,
+        enabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(enabled ? AppTheme.accent : Color.secondary.opacity(0.4))
+                .frame(width: 38, height: 38)
+                .background(
+                    (enabled ? AppTheme.accent : Color.secondary).opacity(0.1),
+                    in: Circle()
+                )
+        }
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+
+    private func unavailableView(
+        title: String,
+        systemImage: String,
+        description: String
+    ) -> some View {
+        VStack(spacing: 16) {
+            IconTile(systemName: systemImage, tint: AppTheme.amber, size: 60)
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(.headline)
+                Text(description)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(24)
+        .appCard(padding: 24)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func inspectDocument() async {

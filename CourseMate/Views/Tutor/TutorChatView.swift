@@ -34,14 +34,13 @@ struct TutorChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             modeBanner
-            Divider()
             if messages.isEmpty {
                 emptyState
             } else {
                 messageList
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .appBackground()
         .safeAreaInset(edge: .bottom) {
             composer
         }
@@ -66,71 +65,83 @@ struct TutorChatView: View {
         }
     }
 
+    // MARK: - 模式条
+
     private var modeBanner: some View {
         HStack(spacing: 8) {
             AIModeBadge(mode: container.aiMode)
             Text(modeDescription)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color(.secondarySystemGroupedBackground))
+        .padding(.vertical, 8)
+        .background(AppTheme.card)
+        .overlay(alignment: .bottom) {
+            Divider()
+        }
     }
 
     private var modeDescription: String {
         container.aiMode == .real ? "真实 AI · 请求本地 FastAPI" : "演示模式 · 使用固定样例回答"
     }
 
+    // MARK: - 空状态
+
     private var emptyState: some View {
         ScrollView {
-            VStack(spacing: 16) {
-                Image(systemName: "bubble.left.and.text.bubble.right")
-                    .font(.system(size: 42))
-                    .foregroundStyle(Color.accentColor)
-                    .padding(.top, 32)
-                Text("向课程资料提问")
-                    .font(.title3.bold())
-                Text("回答只会参考本地检索到的 1–3 个资料片段，并标注来源材料和页码。")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+            VStack(spacing: 18) {
+                VStack(spacing: 12) {
+                    IconTile(systemName: "bubble.left.and.text.bubble.right.fill", tint: AppTheme.indigo, size: 64)
+                    VStack(spacing: 6) {
+                        Text("向课程资料提问")
+                            .font(.title3.bold())
+                        Text("回答只参考本地检索到的 1–3 个资料片段，并标注来源材料与页码。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(.top, 24)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("可以试着问：")
-                        .font(.footnote.weight(.medium))
+                    Text("可以试着问")
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.secondary)
+
                     ForEach(suggestedQuestions, id: \.self) { question in
                         Button {
                             sendQuestion(question)
                         } label: {
-                            HStack(alignment: .top, spacing: 8) {
+                            HStack(alignment: .center, spacing: 10) {
                                 Text(question)
+                                    .font(.subheadline)
                                     .multilineTextAlignment(.leading)
-                                Spacer(minLength: 4)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 Image(systemName: "arrow.up.right")
-                                    .font(.caption)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(AppTheme.accent)
                             }
-                            .font(.subheadline)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .appCard(padding: 13)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.plain)
                         .disabled(viewModel?.isSending == true)
                     }
                 }
-                .padding(.top, 8)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
-            .frame(maxWidth: .infinity)
         }
     }
+
+    // MARK: - 消息列表
 
     private var messageList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     ForEach(messages) { message in
                         messageRow(message)
                             .id(message.id)
@@ -144,9 +155,10 @@ struct TutorChatView: View {
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(AppTheme.card, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06)))
                         .id("loading-indicator")
                     }
 
@@ -155,7 +167,7 @@ struct TutorChatView: View {
                         .id("bottom-anchor")
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.vertical, 14)
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: messages.count) { _, _ in
@@ -174,79 +186,110 @@ struct TutorChatView: View {
     private func messageRow(_ message: ChatMessage) -> some View {
         if message.chatRole == .user {
             HStack {
-                Spacer(minLength: 48)
+                Spacer(minLength: 44)
                 Text(message.content)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
+                    .font(.subheadline)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(
+                        AppTheme.accentGradient,
+                        in: UnevenRoundedRectangle(
+                            topLeadingRadius: 18,
+                            bottomLeadingRadius: 18,
+                            bottomTrailingRadius: 6,
+                            topTrailingRadius: 18,
+                            style: .continuous
+                        )
+                    )
                     .foregroundStyle(.white)
                     .textSelection(.enabled)
             }
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "sparkles")
-                        .font(.footnote)
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.top, 4)
-                        .accessibilityHidden(true)
+            HStack(alignment: .top, spacing: 10) {
+                IconTile(systemName: "sparkles", tint: AppTheme.indigo, size: 32, filled: true)
+
+                VStack(alignment: .leading, spacing: 10) {
                     Text(message.content)
+                        .font(.subheadline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
-                }
 
-                let messageID = message.id.uuidString
-                let isSpeakingThis = container.speechService.isSpeaking(id: messageID)
-                Button {
-                    container.speechService.toggleSpeaking(id: messageID, text: message.content)
-                } label: {
-                    Label(
-                        isSpeakingThis ? "停止朗读" : "朗读总结",
-                        systemImage: isSpeakingThis ? "stop.circle.fill" : "speaker.wave.2.fill"
-                    )
-                    .font(.footnote.weight(.medium))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityLabel(isSpeakingThis ? "停止朗读总结" : "朗读总结")
+                    let messageID = message.id.uuidString
+                    let isSpeakingThis = container.speechService.isSpeaking(id: messageID)
+                    Button {
+                        container.speechService.toggleSpeaking(id: messageID, text: message.content)
+                    } label: {
+                        Label(
+                            isSpeakingThis ? "停止朗读" : "朗读总结",
+                            systemImage: isSpeakingThis ? "stop.circle.fill" : "speaker.wave.2.fill"
+                        )
+                        .font(.footnote.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel(isSpeakingThis ? "停止朗读总结" : "朗读总结")
 
-                let sources = message.sources
-                if !sources.isEmpty {
-                    Divider()
-                    Text("资料来源")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    ForEach(sources) { source in
-                        NavigationLink {
-                            PDFReaderView(
-                                title: source.materialTitle,
-                                fileURL: container.paths.materialFileURL(
-                                    named: "\(source.materialID.uuidString).pdf"
-                                ),
-                                initialPageNumber: source.pageNumber
-                            )
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "doc.text")
-                                Text("《\(source.materialTitle)》 · 第 \(source.pageNumber) 页")
-                                    .lineLimit(1)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                    let sources = message.sources
+                    if !sources.isEmpty {
+                        Divider()
+                        Text("资料来源")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        VStack(spacing: 6) {
+                            ForEach(sources) { source in
+                                sourceRow(source)
                             }
-                            .font(.footnote)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.05))
+                )
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
         }
     }
+
+    private func sourceRow(_ source: ChatSourceReference) -> some View {
+        NavigationLink {
+            PDFReaderView(
+                title: source.materialTitle,
+                fileURL: container.paths.materialFileURL(
+                    named: "\(source.materialID.uuidString).pdf"
+                ),
+                initialPageNumber: source.pageNumber
+            )
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "doc.text.fill")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.accent)
+                Text("《\(source.materialTitle)》")
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Text("第 \(source.pageNumber) 页")
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .font(.footnote)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                Color(uiColor: .tertiarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 输入区
 
     private var composer: some View {
         VStack(spacing: 8) {
@@ -258,22 +301,27 @@ struct TutorChatView: View {
                     onAction: canRetry ? { retryLastFailedQuestion() } : nil,
                     onDismiss: { viewModel?.errorMessage = nil }
                 )
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
             }
 
             if let speechError = container.speechService.errorMessage {
                 FeedbackBanner(message: speechError, style: .warning) {
                     container.speechService.clearError()
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
             }
 
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 10) {
                 TextField("输入你的问题…", text: $inputText, axis: .vertical)
+                    .font(.subheadline)
                     .lineLimit(1...4)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.07))
+                    )
                     .focused($isInputFocused)
                     .disabled(viewModel?.isSending == true)
                     .onSubmit {
@@ -286,14 +334,16 @@ struct TutorChatView: View {
                 } label: {
                     if viewModel?.isSending == true {
                         ProgressView()
-                            .frame(width: 36, height: 36)
+                            .tint(.white)
+                            .frame(width: 40, height: 40)
+                            .background(AppTheme.accent.opacity(0.5), in: Circle())
                     } else {
                         Image(systemName: "arrow.up")
-                            .font(.headline)
+                            .font(.subheadline.weight(.bold))
                             .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 40, height: 40)
                             .background(
-                                canSend ? Color.accentColor : Color.gray.opacity(0.4),
+                                canSend ? AnyShapeStyle(AppTheme.accentGradient) : AnyShapeStyle(Color.gray.opacity(0.35)),
                                 in: Circle()
                             )
                     }
@@ -301,10 +351,13 @@ struct TutorChatView: View {
                 .disabled(!canSend)
                 .accessibilityLabel("发送")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
         }
-        .background(.bar)
+        .background(.regularMaterial)
+        .overlay(alignment: .top) {
+            Divider()
+        }
     }
 
     private var canSend: Bool {

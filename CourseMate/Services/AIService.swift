@@ -9,7 +9,7 @@ enum QuizGenerationError: LocalizedError, Equatable {
         case .insufficientMaterial:
             return "当前课程资料没有提供足够依据，无法生成练习题。请先导入相关课程资料或选择其他知识点。"
         case .unsupportedTopic:
-            return "演示模式暂不支持该知识点，请选择慢启动、拥塞避免或流量控制。"
+            return "演示模式暂无该章节的固定题库：请切换到真实 AI，或选择「第06章 传输层」。"
         }
     }
 }

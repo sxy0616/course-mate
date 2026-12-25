@@ -59,6 +59,11 @@ final class QuizViewModel {
         selectedTopic = topic
     }
 
+    func selectChapter(_ chapter: StudyMaterial) {
+        guard !isLoading else { return }
+        selectedTopic = QuizTopic.chapter(chapter)
+    }
+
     func generateQuiz(
         courseID: UUID,
         mode: AIMode,
@@ -90,7 +95,15 @@ final class QuizViewModel {
             return
         }
 
-        let retrieved = await materialProvider.retrieveChunks(query: topic.searchQuery, from: materials)
+        let scopedMaterials: [StudyMaterial]
+        if let materialID = topic.materialID {
+            let filtered = materials.filter { $0.id == materialID }
+            scopedMaterials = filtered.isEmpty ? materials : filtered
+        } else {
+            scopedMaterials = materials
+        }
+
+        let retrieved = await materialProvider.retrieveChunks(query: topic.searchQuery, from: scopedMaterials)
         guard !retrieved.isEmpty else {
             errorMessage = QuizGenerationError.insufficientMaterial.localizedDescription
             return

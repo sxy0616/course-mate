@@ -86,6 +86,10 @@ struct MockAIService: AIService {
         } else if containsAny(normalizedTopic, keywords: ["flow control", "流量控制", "接收窗口"]) {
             key = "flow-control"
             questions = flowControlQuestions()
+        } else if containsAny(normalizedTopic, keywords: ["第06章", "传输层"]) {
+            // 第 06 章「传输层」使用慢启动固定题库，保证离线演示可用。
+            key = "slow-start"
+            questions = slowStartQuestions()
         } else {
             throw QuizGenerationError.unsupportedTopic
         }

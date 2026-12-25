@@ -6,7 +6,18 @@ struct QuizView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(AppContainer.self) private var container
+    @Query private var materials: [StudyMaterial]
     @State private var viewModel: QuizViewModel?
+    @State private var selectedMaterialID: UUID?
+
+    init(course: Course) {
+        self.course = course
+        let courseID = course.id
+        _materials = Query(
+            filter: #Predicate<StudyMaterial> { $0.courseID == courseID },
+            sort: [SortDescriptor(\StudyMaterial.title)]
+        )
+    }
 
     var body: some View {
         Group {
@@ -14,15 +25,17 @@ struct QuizView: View {
                 content(viewModel)
             } else {
                 ProgressView("正在准备练习…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .appBackground()
         .navigationTitle("知识点练习")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
+        .task(id: materials.count) {
             if viewModel == nil {
                 viewModel = QuizViewModel(paths: container.paths, indexer: container.indexer)
             }
+            prepareChapters()
         }
         .onDisappear {
             container.speechService.stop()
@@ -49,7 +62,9 @@ struct QuizView: View {
                             .id("quiz-section")
                     }
                 }
-                .padding()
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 28)
             }
             .onChange(of: viewModel.generatedQuiz?.id) { _, newValue in
                 guard newValue != nil else { return }
@@ -66,55 +81,135 @@ struct QuizView: View {
             Text(container.aiMode == .real ? "真实 AI · 根据本地检索片段出题" : "演示模式 · 使用固定题库")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
             Spacer(minLength: 0)
         }
     }
 
-    private func topicSection(_ viewModel: QuizViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("选择知识点")
-                .font(.headline)
-            Text("选择后生成 3 道单选题，题目只依据课程资料内容。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+    // MARK: - 章节选择
 
-            ForEach(QuizTopic.presets) { topic in
-                let isSelected = viewModel.selectedTopic.id == topic.id
-                Button {
-                    viewModel.selectTopic(topic)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .font(.title3)
-                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(topic.displayTitle)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.primary)
-                            Text("知识点：\(topic.knowledgePoint)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        isSelected ? Color.accentColor.opacity(0.1) : Color(.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 12)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 1.5)
-                    )
+    private var currentChapter: StudyMaterial? {
+        if let selectedMaterialID {
+            return materials.first { $0.id == selectedMaterialID }
+        }
+        return materials.first
+    }
+
+    private func topicSection(_ viewModel: QuizViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "选择章节", subtitle: "按章出题，题目只依据该章讲义内容")
+            if materials.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("正在准备课程资料…")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .disabled(viewModel.isLoading)
-                .accessibilityLabel("\(topic.displayTitle)\(isSelected ? "，已选择" : "")")
+                .appCard(padding: 14)
+            } else {
+                chapterChips
+                if let chapter = currentChapter {
+                    chapterCard(chapter)
+                }
             }
         }
-        .padding(16)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var chapterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(materials) { chapter in
+                    let isSelected = chapter.id == currentChapter?.id
+                    Button {
+                        selectChapter(chapter)
+                    } label: {
+                        Text(chapter.title)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .foregroundStyle(isSelected ? Color.white : Color.primary)
+                            .background(
+                                isSelected
+                                    ? AnyShapeStyle(AppTheme.accentGradient)
+                                    : AnyShapeStyle(AppTheme.card),
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(
+                                        isSelected ? Color.clear : Color.primary.opacity(0.06)
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(chapter.title)\(isSelected ? "，已选择" : "")")
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func chapterCard(_ chapter: StudyMaterial) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                IconTile(systemName: "doc.richtext.fill", tint: AppTheme.accent, size: 42)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(chapter.title)
+                        .font(.subheadline.weight(.semibold))
+                    Text("共 \(chapter.pageCount) 页 · \(chapter.status == .ready ? "已建立可检索索引" : "索引准备中")")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+
+            Divider()
+
+            NavigationLink {
+                PDFReaderView(
+                    title: chapter.title,
+                    fileURL: container.paths.materialFileURL(named: chapter.storedFileName),
+                    initialPageCount: chapter.pageCount
+                )
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "book")
+                    Text("查看本章资料")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(AppTheme.accent)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    AppTheme.accent.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        .appCard(padding: 14)
+    }
+
+    private func selectChapter(_ chapter: StudyMaterial) {
+        guard chapter.id != currentChapter?.id else { return }
+        selectedMaterialID = chapter.id
+        viewModel?.selectChapter(chapter)
+    }
+
+    private func prepareChapters() {
+        guard !materials.isEmpty else { return }
+        if selectedMaterialID == nil {
+            selectedMaterialID = (materials.first { $0.title.contains("传输层") } ?? materials.first)?.id
+        }
+        if let chapter = currentChapter, viewModel?.selectedTopic.materialID != chapter.id {
+            viewModel?.selectChapter(chapter)
+        }
     }
 
     private func generateButton(_ viewModel: QuizViewModel) -> some View {
@@ -138,11 +233,8 @@ struct QuizView: View {
                 }
                 Text(viewModel.isLoading ? (viewModel.loadingStage?.title ?? "正在生成…") : "生成 3 道题")
             }
-            .font(.headline)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(FilledActionButtonStyle())
         .disabled(viewModel.isLoading)
     }
 
@@ -168,6 +260,8 @@ struct QuizView: View {
         }
     }
 
+    // MARK: - 题目
+
     @ViewBuilder
     private func quizSection(_ quiz: GeneratedQuiz, viewModel: QuizViewModel) -> some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -184,46 +278,44 @@ struct QuizView: View {
     }
 
     private func resultCard(_ result: QuizGradeResult, saved: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("测验完成", systemImage: "checkmark.seal.fill")
-                    .font(.headline)
-                    .foregroundStyle(Color.accentColor)
-                Spacer()
-                Text("\(result.score) 分")
-                    .font(.title.bold())
-                    .foregroundStyle(Color.accentColor)
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 16) {
+                ScoreRing(score: result.score, size: 92, lineWidth: 9)
 
-            Text("答对 \(result.correctCount) / \(result.totalQuestions) 题")
-                .font(.subheadline.weight(.medium))
-
-            if result.incorrectKnowledgePoints.isEmpty {
-                Label("本次没有答错知识点", systemImage: "checkmark.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.green)
-            } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("需要复习")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    ForEach(result.incorrectKnowledgePoints, id: \.self) { point in
-                        Label(point, systemImage: "exclamationmark.circle.fill")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.orange)
+                    Label("测验完成", systemImage: "checkmark.seal.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.accent)
+                    Text("答对 \(result.correctCount) / \(result.totalQuestions) 题")
+                        .font(.headline)
+
+                    if result.incorrectKnowledgePoints.isEmpty {
+                        TagChip(text: "本次没有答错知识点", tint: AppTheme.teal, systemImage: "checkmark.circle.fill")
+                    } else {
+                        Text("需要复习")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(result.incorrectKnowledgePoints, id: \.self) { point in
+                                TagChip(text: point, tint: AppTheme.amber, systemImage: "exclamationmark.circle.fill")
+                            }
+                        }
                     }
                 }
+                Spacer(minLength: 0)
             }
 
             if saved {
-                Text("测验记录已保存，可在「复习记录」查看薄弱点。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Image(systemName: "externaldrive.fill.badge.checkmark")
+                        .font(.caption)
+                    Text("测验记录已保存，可在「复习记录」查看薄弱点。")
+                        .font(.footnote)
+                }
+                .foregroundStyle(.secondary)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .appCard()
     }
 
     private func questionCard(
@@ -232,16 +324,15 @@ struct QuizView: View {
         viewModel: QuizViewModel
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center, spacing: 8) {
                 Text("第 \(index + 1) 题")
-                    .font(.headline)
-                Spacer()
-                Text(question.knowledgePoint)
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.accentColor.opacity(0.12), in: Capsule())
-                    .foregroundStyle(Color.accentColor)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(AppTheme.accent)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(AppTheme.accent.opacity(0.12), in: Capsule())
+                Spacer(minLength: 4)
+                TagChip(text: question.knowledgePoint, tint: AppTheme.indigo)
             }
 
             Text(question.question)
@@ -260,9 +351,7 @@ struct QuizView: View {
                 feedbackSection(record, question: question)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .appCard()
     }
 
     private func optionRow(
@@ -274,16 +363,24 @@ struct QuizView: View {
         let isSubmitted = viewModel.hasSubmitted
         let isCorrectOption = option.id == question.correctOptionID
 
-        let borderColor: Color = {
-            guard isSubmitted else { return isSelected ? Color.accentColor : Color.clear }
-            if isCorrectOption { return Color.green }
-            if isSelected { return Color.red }
-            return Color.clear
+        let accentColor: Color = {
+            guard isSubmitted else { return isSelected ? AppTheme.accent : Color.secondary }
+            if isCorrectOption { return .green }
+            if isSelected { return .red }
+            return Color.secondary.opacity(0.6)
         }()
         let backgroundColor: Color = {
-            guard isSubmitted else { return isSelected ? Color.accentColor.opacity(0.1) : Color.clear }
+            guard isSubmitted else {
+                return isSelected ? AppTheme.accent.opacity(0.08) : Color(uiColor: .tertiarySystemGroupedBackground)
+            }
             if isCorrectOption { return Color.green.opacity(0.1) }
             if isSelected { return Color.red.opacity(0.1) }
+            return Color(uiColor: .tertiarySystemGroupedBackground)
+        }()
+        let borderColor: Color = {
+            guard isSubmitted else { return isSelected ? AppTheme.accent.opacity(0.6) : Color.clear }
+            if isCorrectOption { return Color.green.opacity(0.7) }
+            if isSelected { return Color.red.opacity(0.7) }
             return Color.clear
         }()
         let accessory: String = {
@@ -292,37 +389,32 @@ struct QuizView: View {
             if isSelected { return "xmark.circle.fill" }
             return "circle"
         }()
-        let accessoryColor: Color = {
-            guard isSubmitted else { return isSelected ? Color.accentColor : Color.secondary }
-            if isCorrectOption { return Color.green }
-            if isSelected { return Color.red }
-            return Color.secondary.opacity(0.5)
-        }()
 
         return Button {
             viewModel.selectAnswer(optionID: option.id, for: question)
         } label: {
             HStack(alignment: .top, spacing: 10) {
                 Text(option.id)
-                    .font(.subheadline.weight(.semibold))
-                    .frame(width: 24, height: 24)
-                    .background(accessoryColor.opacity(0.12), in: Circle())
-                    .foregroundStyle(accessoryColor)
+                    .font(.caption.weight(.bold))
+                    .frame(width: 26, height: 26)
+                    .background(accentColor.opacity(0.12), in: Circle())
+                    .foregroundStyle(accentColor)
                 Text(option.text)
                     .font(.subheadline)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(.primary)
                 Image(systemName: accessory)
-                    .foregroundStyle(accessoryColor)
-                    .padding(.top, 2)
+                    .font(.subheadline)
+                    .foregroundStyle(accentColor)
+                    .padding(.top, 3)
             }
-            .padding(10)
+            .padding(11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(backgroundColor, in: RoundedRectangle(cornerRadius: 10))
+            .background(backgroundColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(borderColor, lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: 1.5)
             )
             .contentShape(Rectangle())
         }
@@ -337,7 +429,7 @@ struct QuizView: View {
             question.options.first(where: { $0.id == selectedID })?.text
         }
 
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             Divider()
             Label(
                 record.isCorrect ? "回答正确" : "回答错误",
@@ -356,13 +448,21 @@ struct QuizView: View {
             }
             Text("正确答案：\(question.correctOptionID). \(correctText)")
                 .font(.footnote.weight(.medium))
-            Text("解析：\(question.explanation)")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("知识点：\(question.knowledgePoint)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("解析")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(question.explanation)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Color(uiColor: .tertiarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
 
             let speechID = "quiz-\(question.id)-\(record.selectedOptionID ?? "none")"
             let isSpeakingThis = container.speechService.isSpeaking(id: speechID)
@@ -376,7 +476,7 @@ struct QuizView: View {
                     isSpeakingThis ? "停止朗读" : "朗读解析",
                     systemImage: isSpeakingThis ? "stop.circle.fill" : "speaker.wave.2.fill"
                 )
-                .font(.footnote.weight(.medium))
+                .font(.footnote.weight(.semibold))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -403,12 +503,9 @@ struct QuizView: View {
                 Button {
                     viewModel.submit(courseID: course.id, modelContext: modelContext)
                 } label: {
-                    Label("提交答案", systemImage: "checkmark.circle")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                    Label("提交答案", systemImage: "checkmark.circle.fill")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(FilledActionButtonStyle())
                 .disabled(!viewModel.isAllAnswered)
 
                 if remaining > 0 {
@@ -424,11 +521,8 @@ struct QuizView: View {
                 viewModel.resetQuiz()
             } label: {
                 Label("再练一次", systemImage: "arrow.clockwise")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(OutlineActionButtonStyle())
         }
     }
 }

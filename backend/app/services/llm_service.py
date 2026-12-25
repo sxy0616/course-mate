@@ -1,4 +1,5 @@
 import json
+import random
 import uuid
 from typing import Any, Dict, List
 
@@ -18,6 +19,7 @@ from ..schemas import (
     QuizGenerateRequest,
     QuizGenerateResponse,
     QuizModelOutput,
+    QuizOption,
 )
 
 INSUFFICIENT_EVIDENCE_PHRASE = "当前课程资料没有提供足够依据"
@@ -76,7 +78,8 @@ QUIZ_SYSTEM_PROMPT = """你是 CourseMate 的课程练习出题助手。你只�
 2. 只生成单选题；每题必须有 4 个选项（id 使用 A、B、C、D），且有且只有一个正确答案；correctOptionID 必须是 A、B、C、D 之一。
 3. 每题必须包含 id、knowledgePoint、question、options、correctOptionID、explanation。knowledgePoint 使用简短的知识点名称；explanation 必须说明依据并引用资料内容，不得编造资料之外的事实或页码。
 4. 严格按要求的题目数量出题；如果资料不足以支撑这些题目，不要编造题目，返回 {"insufficientContext": true}。
-5. 只输出一个 JSON 对象，不要输出 Markdown 代码块、解释或多余文字。JSON 结构：
+5. 正确答案的位置要分散，不要把所有题目的正确答案都放在 A。
+6. 只输出一个 JSON 对象，不要输出 Markdown 代码块、解释或多余文字。JSON 结构：
 {"questions": [{"id": "q1", "knowledgePoint": "...", "question": "...", "options": [{"id": "A", "text": "..."}, {"id": "B", "text": "..."}, {"id": "C", "text": "..."}, {"id": "D", "text": "..."}], "correctOptionID": "A", "explanation": "..."}]}"""
 
 
@@ -223,9 +226,31 @@ class LLMService:
         if not content.strip():
             raise ModelUnavailableError()
 
-        output = parse_quiz_output(content, request.questionCount)
+        output = _randomize_option_positions(parse_quiz_output(content, request.questionCount))
         return QuizGenerateResponse(
             id=f"quiz-{uuid.uuid4().hex[:12]}",
             topic=request.topic,
             questions=output.questions,
         )
+
+
+def _randomize_option_positions(output: QuizModelOutput) -> QuizModelOutput:
+    """模型倾向于把正确答案放在 A，打乱展示顺序以避免题目看起来像固定题库。"""
+    rng = random.Random()
+    for question in output.questions:
+        options = list(question.options)
+        correct_index = next(
+            (index for index, option in enumerate(options) if option.id == question.correctOptionID),
+            None,
+        )
+        if correct_index is None:
+            continue
+        order = list(range(len(options)))
+        rng.shuffle(order)
+        relabeled = [
+            QuizOption(id=chr(ord("A") + position), text=options[index].text)
+            for position, index in enumerate(order)
+        ]
+        question.options = relabeled
+        question.correctOptionID = relabeled[order.index(correct_index)].id
+    return output
