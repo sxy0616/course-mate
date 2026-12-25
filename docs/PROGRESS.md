@@ -45,7 +45,7 @@ CourseMate/
 │   ├── tests/
 │   ├── .env.example
 │   └── .gitignore
-├── docs/                       # PROGRESS / ARCHITECTURE / TEST_REPORT / DEMO_SCRIPT / AI_USAGE
+├── docs/                       # PROGRESS / ARCHITECTURE / TEST_REPORT / AI_USAGE
 ├── .gitignore
 └── CourseMate_TRAE_Implementation_Pack.md
 ```
@@ -54,23 +54,23 @@ CourseMate/
 
 ### 已完成
 
-- 演示材料：新增 `docs/DEMO_SCRIPT.md`（运行环境、`.env`、演示前准备、3 分钟逐屏脚本、异常回退、速查顺序）、`docs/TEST_REPORT.md`（实际执行命令与结果、T01–T18、风险）、`docs/ARCHITECTURE.md`（客户端 / 后端 / RAG / 持久化 / AI 边界）、`docs/AI_USAGE.md`（AI 使用位置、Mock 与真实差异、密钥管理、限制）
+- 演示材料：新增 `docs/TEST_REPORT.md`（实际执行命令与结果、T01–T18、风险）、`docs/ARCHITECTURE.md`（客户端 / 后端 / RAG / 持久化 / AI 边界）、`docs/AI_USAGE.md`（AI 使用位置、Mock 与真实差异、密钥管理、限制）
 - 离线演示：演示模式全部走本地 `MockAIService`，不发起网络请求；索引、检索、判分、统计均在本机完成；已实测停止本地后端后演示模式仍可生成 3 道固定题库题目；设置页健康检查失败不影响演示模式
 - 真实 AI 演示：本地 FastAPI + `backend/.env` 配置 DeepSeek；`/health` 返回 `providerConfigured: true`；真实答疑、按章出题、选项打乱均已实测
 - 界面与交互完善：统一学术蓝视觉（`AppTheme`）、复习记录评分环与薄弱点卡片、资料库卡片与状态、PDF 页码进度条、答疑气泡与来源行、练习章节选择与结果卡
 - 练习题改为按章节出题：章节列表来自 8 份讲义，出题仅检索所选章节（`QuizTopic.materialID`），可跳转查看本章资料；演示模式仅第 06 章有固定题库，其他章节明确提示切换真实 AI
 - 修复：来源页码跳转回到第 1 页（`PDFKitView` 初始定位校验与重试）、薄弱点复习检索不命中（预填问题去掉填充词，避免覆盖率被稀释）、AI 回答裸露 Markdown 星号（客户端行内渲染 + 后端纯文本提示词）、复习记录空状态误跳出题页
 - 验证：iOS XCTest 65/65 通过；后端 pytest 42/42 通过；改版后实测首页、资料库（8 份 / 238 页）、答疑来源跳转（24/43）、按章出题、复习记录（67 分、2 个薄弱点）、薄弱点针对性复习命中对应页码
-- 录屏：已完成真实运行录屏（约 1 分 46 秒，1206 × 2622）；完整 3 分钟脚本已写入 `DEMO_SCRIPT.md`，可按脚本补录
+- 录屏：已完成真实运行录屏（约 1 分 46 秒，1206 × 2622）
 
 ### 修改文件
 
-- 新增：`docs/DEMO_SCRIPT.md`、`docs/TEST_REPORT.md`、`docs/ARCHITECTURE.md`、`docs/AI_USAGE.md`、`CourseMate/Views/Components/AppTheme.swift`、`CourseMate/Views/Components/MarkdownText.swift`、`CourseMateTests/QuizTopicTests.swift`、`CourseMateTests/MarkdownTextTests.swift`
+- 新增：`docs/TEST_REPORT.md`、`docs/ARCHITECTURE.md`、`docs/AI_USAGE.md`、`CourseMate/Views/Components/AppTheme.swift`、`CourseMate/Views/Components/MarkdownText.swift`、`CourseMateTests/QuizTopicTests.swift`、`CourseMateTests/MarkdownTextTests.swift`
 - 修改：`CourseMate/Views/` 下首页、课程详情、资料库、PDF 阅读器、答疑、练习、复习记录、设置；`CourseMate/App/MainTabView.swift`、`CourseMateApp.swift`；`CourseMate/Models/QuizTopic.swift`；`CourseMate/ViewModels/QuizViewModel.swift`；`CourseMate/Services/MockAIService.swift`、`AIService.swift`；`CourseMate/Views/Materials/PDFKitView.swift`；`backend/app/services/llm_service.py`
 
 ### 未完成 / 待人工确认
 
-- 录屏时长约 1 分 46 秒，短于 3 分钟脚本；如需完整版需补录「资料外问题」与「离线演示模式」片段
+- 录屏时长约 1 分 46 秒；汇报内容与节奏由演示者自行安排
 - 未做物理断网（关闭 Wi-Fi）下的整链路录屏复测；已通过停止本地后端验证演示模式出题不依赖网络
 - TTS 未做录音回放听音确认；`AVAudioSession` 仍有主线程激活警告
 - UI 改版后未重新执行 T04/T05/T07/T08/T09/T11/T14/T15/T18 的完整手工流程（逻辑未改，部分由单测覆盖）
