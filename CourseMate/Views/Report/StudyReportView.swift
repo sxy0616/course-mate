@@ -34,16 +34,6 @@ struct StudyReportView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-
-            if let course = courses.first {
-                NavigationLink {
-                    QuizView(course: course)
-                } label: {
-                    Label("去生成第一份练习", systemImage: "wand.and.stars")
-                }
-                .buttonStyle(FilledActionButtonStyle())
-                .padding(.top, 4)
-            }
         }
         .padding(24)
         .frame(maxWidth: 420)
