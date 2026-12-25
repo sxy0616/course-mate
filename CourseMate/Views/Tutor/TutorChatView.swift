@@ -209,7 +209,7 @@ struct TutorChatView: View {
                 IconTile(systemName: "sparkles", tint: AppTheme.indigo, size: 32, filled: true)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(message.content)
+                    Text(message.content.markdownAttributed)
                         .font(.subheadline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -218,7 +218,10 @@ struct TutorChatView: View {
                     let messageID = message.id.uuidString
                     let isSpeakingThis = container.speechService.isSpeaking(id: messageID)
                     Button {
-                        container.speechService.toggleSpeaking(id: messageID, text: message.content)
+                        container.speechService.toggleSpeaking(
+                            id: messageID,
+                            text: message.content.markdownPlainText
+                        )
                     } label: {
                         Label(
                             isSpeakingThis ? "停止朗读" : "朗读总结",

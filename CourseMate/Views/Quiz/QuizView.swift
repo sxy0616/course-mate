@@ -335,7 +335,7 @@ struct QuizView: View {
                 TagChip(text: question.knowledgePoint, tint: AppTheme.indigo)
             }
 
-            Text(question.question)
+            Text(question.question.markdownAttributed)
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -453,7 +453,7 @@ struct QuizView: View {
                 Text("解析")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                Text(question.explanation)
+                Text(question.explanation.markdownAttributed)
                     .font(.footnote)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -492,7 +492,8 @@ struct QuizView: View {
         let resultText = record.isCorrect
             ? "回答正确。"
             : "回答错误。你的选择是：\(selectedText ?? "未作答")。"
-        return "知识点：\(question.knowledgePoint)。题目：\(question.question)。\(resultText)正确答案：\(correctText)。解析：\(question.explanation)"
+        let speech = "知识点：\(question.knowledgePoint)。题目：\(question.question)。\(resultText)正确答案：\(correctText)。解析：\(question.explanation)"
+        return speech.markdownPlainText
     }
 
     @ViewBuilder
